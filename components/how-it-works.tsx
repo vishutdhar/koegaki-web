@@ -50,7 +50,7 @@ export function HowItWorks() {
               {i === 0 && (
                 <>
                   <div className="os-mac mt-4 flex items-center gap-1.5">
-                    <KeyCap>🌐</KeyCap>
+                    <KeyCap>Globe</KeyCap>
                     <span className="text-faint">or</span>
                     <KeyCap>⌃</KeyCap>
                     <KeyCap>⌥</KeyCap>

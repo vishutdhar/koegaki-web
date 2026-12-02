@@ -286,9 +286,15 @@ test("the repository passes the check: nothing under public/downloads, and the r
   assert.equal(checkReleaseDownloads(publicDir), `the GitHub release record releases/${version}.json checked, and public/downloads is absent`);
 });
 
-test("Vercel runs the check before next build, and vercel.json holds no redirect, rewrite or route", () => {
+test("Vercel runs the check before next build and the first launch check after it, and vercel.json holds no redirect, rewrite or route", () => {
   const vercel = JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url), "utf8"));
-  assert.deepEqual(vercel.buildCommand?.split("&&").map((step) => step.trim()), ["node scripts/check-release-downloads.mjs", "next build"]);
+  // The first launch check reads what next build rendered, the home page's Mac download and the privacy
+  // page, so it runs after it (scripts/check-first-launch-copy.mjs; the site tests run it on each build).
+  assert.deepEqual(vercel.buildCommand?.split("&&").map((step) => step.trim()), [
+    "node scripts/check-release-downloads.mjs",
+    "next build",
+    "node scripts/check-first-launch-copy.mjs",
+  ]);
   // The archive redirects live in next.config.ts alone, one mechanism, where
   // the build writes them to the routes manifest the site tests read.
   for (const key of ["rewrites", "redirects", "routes", "headers", "cleanUrls", "trailingSlash"]) assert.equal(vercel[key], undefined, `vercel.json sets ${key}`);
