@@ -29,7 +29,7 @@ const price = `$${SITE.priceUSD} one-time`;
 const trial = `${SITE.trialDays}-day free trial`;
 
 const koegakiCommon = {
-  where: "On your own computer. The speech model runs locally; audio and text never leave it.",
+  where: "On your own computer. The speech model runs locally, and Koegaki never uploads your audio or text.",
   account: "None. No sign-up, no login.",
   price: `${price}, ${trial}. Every feature included, free updates for life.`,
   platforms: ifLinux(

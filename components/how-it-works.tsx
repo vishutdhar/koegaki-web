@@ -49,7 +49,7 @@ export function HowItWorks() {
               */}
               {i === 0 && (
                 <>
-                  <div className="os-mac mt-4 flex items-center gap-1.5">
+                  <div className="os-mac mt-4 flex flex-wrap items-center gap-1.5">
                     <KeyCap>Globe</KeyCap>
                     <span className="text-faint">or</span>
                     <KeyCap>⌃</KeyCap>

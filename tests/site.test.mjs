@@ -60,19 +60,12 @@ import { LANDING_PAGES, LINUX_UPDATES } from "../lib/pages.ts";
 import { COMPARISONS } from "../lib/compare.ts";
 import { linuxRelease } from "../scripts/linux-release.mjs";
 import {
-  FIRST_LAUNCH_ALL,
-  INLINE_TAG,
-  MAC_ASK,
-  NETWORK_HEADING,
-  STORE_HEADING,
-  WEBSITE_HEADING,
-  checkFirstLaunchCopy,
-  firstLaunchBuildProblems,
-  firstLaunchCopyProblems,
-  renderedText,
-  sectionText,
-  versionOfMacLink,
-} from "../scripts/check-first-launch-copy.mjs";
+  FIRST_LAUNCH_VALUES,
+  PLACES_TO_REWRITE,
+  checkFirstLaunchRecord,
+  firstLaunchRecordProblems,
+  offeredMacVersions,
+} from "../scripts/check-first-launch-record.mjs";
 import { ARCHIVE_DOWNLOAD, ARCHIVE_REDIRECT_STATUS, ARCHIVE_TAG, WINDOWS_ARCHIVE, archiveAssetUrl, archiveEntry } from "../scripts/windows-archive.mjs";
 
 /** True in the run on the fixture build (see the top of this file). */
@@ -220,259 +213,348 @@ test("the support page is the App Store listing's support URL: short, what the a
   assert.doesNotMatch(text, /[\u2013\u2014]/, "the support page uses a dash as punctuation");
 });
 
-/** The text of the privacy page's section on the Mac App Store edition: its whole <section>, wherever it stands (sectionText). */
+/** The inline tags a browser lays out within a run of text, so renderedText reads them as nothing. */
+const INLINE_TAG = "(?:a|abbr|b|code|em|i|kbd|mark|small|span|strong|sub|sup)";
+
+/**
+ * Markup's text as a browser lays it out: no scripts or styles; a comment,
+ * React's text separator (<!-- -->) among them, is nothing; an inline tag is
+ * nothing; every other tag ends a run of text and reads as a space; the
+ * entities React writes are decoded; whitespace is collapsed. pageText and
+ * textBlocks read every tag as a space, the separator too, so to them a
+ * sentence whose words the compiler ran together still reads as spaced.
+ */
+function renderedText(markup) {
+  return decodeEntities(
+    markup
+      .replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, " ")
+      .replace(/<!--[\s\S]*?-->/g, "")
+      .replace(new RegExp(String.raw`</?${INLINE_TAG}\b[^>]*>`, "gi"), "")
+      .replace(/<[^>]+>/g, " "),
+  ).replace(/\s+/g, " ");
+}
+
+/** The element of tag `name` whose start tag begins at `start` in `html`, through its matching end tag, nesting counted. */
+function wholeElement(html, start, name) {
+  const tags = new RegExp(String.raw`<(/?)${name}\b[^>]*>`, "gi");
+  tags.lastIndex = start;
+  let depth = 0;
+  for (let m = tags.exec(html); m; m = tags.exec(html)) {
+    depth += m[1] ? -1 : 1;
+    if (depth === 0) return html.slice(start, m.index + m[0].length);
+  }
+  return undefined;
+}
+
+/**
+ * The text of the page's <section> whose first heading reads `heading`,
+ * without the heading, or null when there is none: the whole section, nested
+ * sections counted, wherever it stands on the page, the last one included.
+ */
+function sectionText(html, heading) {
+  for (const m of html.matchAll(/<section\b[^>]*>/gi)) {
+    const whole = wholeElement(html, m.index, "section");
+    const title = whole?.match(/<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/);
+    if (title && renderedText(title[2]).trim() === heading) return renderedText(whole.replace(title[0], " ")).trim();
+  }
+  return null;
+}
+
+/** The element whose id is `id`, through its matching end tag, or undefined. */
+function elementById(html, id) {
+  const start = html.match(new RegExp(String.raw`<([a-z][a-z0-9]*)\b[^>]*\sid="${id}"[^>]*>`, "i"));
+  return start ? wholeElement(html, start.index, start[1]) : undefined;
+}
+
+/** The text of the privacy page's section on the Mac App Store edition (sectionText). */
 function appStoreSection(doc) {
-  const section = sectionText(doc, STORE_HEADING);
+  const section = sectionText(doc, "The Mac App Store edition");
   assert.ok(section !== null, "the privacy page has no section for the Mac App Store edition");
   return section;
 }
 
-test("a privacy section is read whole, the last section on the page included", () => {
-  // The store section once came back empty when it stood last: the reader stopped at the next heading,
-  // and there was none (round 7, item 12). sectionText reads the containing <section>.
-  const page = (...sections) => `<main>${sections.map(([h, ...ps]) => `<section><h2>${h}</h2>${ps.map((p) => `<p>${p}</p>`).join("")}</section>`).join("")}</main>`;
-  assert.equal(sectionText(page(["Questions", "Email us."], [STORE_HEADING, "First words.", "Last words."]), STORE_HEADING), "First words. Last words.");
-  assert.equal(sectionText(page([STORE_HEADING, "Only words."]), STORE_HEADING), "Only words.");
-  assert.equal(sectionText(page([`${STORE_HEADING} and updates`, "Other words."]), STORE_HEADING), null);
-  assert.equal(appStoreSection(page(["Questions", "Email us."], [STORE_HEADING, "Last words."])), "Last words.");
+test("a privacy section is read whole: nested sections counted, the last section on the page included", () => {
+  // The store section once came back empty when it stood last (round 7, item 12), and then lost a paragraph that
+  // followed a nested section (round 8, item 15). sectionText reads the containing <section>, nesting counted.
+  const store = "The Mac App Store edition";
+  const page = (...sections) => `<main>${sections.join("")}</main>`;
+  const section = (heading, ...body) => `<section><h2>${heading}</h2>${body.join("")}</section>`;
+  assert.equal(sectionText(page(section("Questions", "<p>Email us.</p>"), section(store, "<p>First words.</p>", "<p>Last words.</p>")), store), "First words. Last words.");
+  assert.equal(sectionText(page(section(store, "<p>Only words.</p>")), store), "Only words.");
+  assert.equal(sectionText(page(section(`${store} and updates`, "<p>Other words.</p>")), store), null);
+  assert.equal(
+    sectionText(page(section(store, "<p>Before.</p>", section("Inside", "<p>Nested.</p>"), "<p>After the nested section.</p>")), store),
+    "Before. Inside Nested. After the nested section.",
+  );
+  assert.equal(appStoreSection(page(section("Questions", "<p>Email us.</p>"), section(store, "<p>Last words.</p>"))), "Last words.");
 });
 
-test("the privacy page says Koegaki never uploads audio or transcripts, and that your text goes to the clipboard, not that it never leaves the computer", () => {
-  // Every edition puts the dictated text on the system clipboard (the Mac App Store edition copies each
-  // dictation; the website download keeps it there, Koegaki spec 2026-10-01-keep-dictation-on-clipboard,
-  // and so do Windows and Linux, clip_model.rs at 1.15.5), and the system may share its clipboard with
-  // the person's other devices (Universal Clipboard on a Mac, clipboard sync on Windows). So the page
-  // says what Koegaki itself does: it transcribes on the computer and never uploads audio or transcripts
-  // (round 7, item 2).
-  const doc = html("/privacy");
-  const audio = sectionText(doc, "Your audio and transcripts");
-  for (const sentence of [
-    "Speech recognition runs entirely on your device.",
-    `${SITE.name} never uploads your audio or your transcripts, never stores them on a server, and never sends them to us or anyone else.`,
-    "Your text goes to the system clipboard so you can paste it.",
-    "If Universal Clipboard is on, macOS can share the clipboard with your other devices, and Windows can do the same when you turn on clipboard sync.",
-  ]) {
-    assert.ok(audio?.includes(sentence), `the audio section does not say: ${sentence}`);
-  }
-  const said = [renderedText(doc), ...textBlocks(doc).standalone].join(" ");
-  assert.doesNotMatch(said, /\btranscripts?\b[^.]*\bnever leaves?\b|\bnever leaves?\b[^.]*\btranscripts?\b/i, "the privacy page says transcripts never leave the computer");
-  assert.doesNotMatch(said, /\bkeeps? your audio and transcripts on your\b/i, "the privacy page says the app keeps transcripts on the computer");
-});
+/** The privacy page's description, the same in its meta, Open Graph and Twitter tags. */
+const PRIVACY_DESCRIPTION = `How ${SITE.name} handles your data: speech is transcribed on your computer, and ${SITE.name} never uploads your audio or transcripts.`;
 
-test("the privacy page's network section says what every copy of Koegaki requests: the model files and their two origins, and the model index at launch and every 24 hours", () => {
-  // Every model file comes from the model mirror or, when that fails, from the GitHub release of the same
-  // manifest (ModelOrigins.forMirror, in Mac 1.13.11 and later, the store's 1.13.14 included; origins.rs
-  // in Windows and Linux 1.15.5), except the Multilingual speech model on Windows and Linux, whose pinned
-  // address is the sherpa-onnx project's own release (manifest.rs, WHISPER_TURBO_ARCHIVE), which stands
-  // alone. The model index is asked at launch and every 86,400 seconds while the app runs (Mac 1.13.11,
-  // 1.13.13 and the store's 1.13.14: bootstrapEntitlement; Windows and Linux 1.15.5: start_daily_thread),
-  // not once a day (round 7, item 5).
-  const network = sectionText(html("/privacy"), NETWORK_HEADING);
-  for (const sentence of [
-    "Dictation itself needs no internet connection at all.",
-    `Every model file comes from our model mirror or, if that fails, from our releases on GitHub, except the Multilingual speech model on ${LINUX_ON ? "Windows and Linux" : "Windows"}, which comes from the releases of the open source sherpa-onnx project on GitHub.`,
-    "A model download is a plain request for the model files and carries nothing about you or your dictations.",
-    "Each app also asks koegaki.com, at launch and every 24 hours while the app runs, whether a newer speech or cleanup model exists, a request that carries nothing but the request itself.",
-    "None of this ever includes audio or transcripts.",
-  ]) {
-    assert.ok(network?.includes(sentence), `the network section does not say: ${sentence}`);
-  }
-  assert.doesNotMatch(network, /\bonce a day\b|\bdaily\b/, "the network section says the model index is asked once a day");
-});
-
-test("the privacy page's website download section names the computer's name sent at license activation, and where the app updates come from", () => {
-  // At activation the website download sends Lemon Squeezy the key and the computer's name as the
-  // instance name: Host.current().localizedName on the Mac (KoegakiMacApp.swift, in mac-v1.13.11 and
-  // mac-v1.13.13; LemonSqueezyLicenseService.swift:125), the DNS host name on Windows and the host name on
-  // Linux (entitlement_win.rs, entitlement_file.rs at 1.15.5). While a key is stored it checks the key
-  // again, with the activation's instance ID, at launch and every 24 hours (round 7, item 6). Every app
-  // update, the appcast's, the Windows feed's and the Linux feed's, is a GitHub release asset.
-  const website = sectionText(html("/privacy"), WEBSITE_HEADING);
-  for (const sentence of [
-    `${SITE.name} from koegaki.com, for ${LINUX_ON ? "Mac, Windows and Linux" : "Mac and Windows"}, uses the network for a few more things.`,
-    "The app verifies your license key with our licensing provider, Lemon Squeezy: at activation it sends the key and your computer's name, and while a key is stored it checks the key again, with the ID that activation was given, at launch and every 24 hours while the app runs.",
-    "It checks koegaki.com for new versions, and when an update installs it downloads the new app package from our releases on GitHub.",
-    "The update checks carry only version metadata, and the update download is the app itself.",
-  ]) {
-    assert.ok(website?.includes(sentence), `the website download section does not say: ${sentence}`);
-  }
-  assert.doesNotMatch(website, /\bonly license and version metadata\b|\bhosting storage\b|\bdaily\b/, "the website download section says something the round 7 review found untrue");
-});
-
-/** The store section's sentences on the ask, on the cleanup model and on a new speech model, each reviewed against the app. */
+/** The store section's one sentence that the cleanup model downloads only when chosen, true of that edition alone. */
 const STORE_CLEANUP_BY_CHOICE = "it downloads the cleanup model only when you choose it in Settings";
-const STORE_ASK_SENTENCE = `On a new install that does not have its speech model yet, it ${MAC_ASK} on the Home screen, which shows the model's size, or pick a speech model in Settings.`;
-const STORE_CLEANUP_SENTENCE = `On such an install ${STORE_CLEANUP_BY_CHOICE}.`;
-const STORE_SPEECH_UPDATE = "When an update from the Mac App Store brings a new version of the speech model you use, the app downloads it by itself.";
-
-test("the privacy page describes the Mac App Store edition: purchases, the price and the purchase state through Apple, no license or update check, Data Not Collected", () => {
-  // What the store edition sends and what it never sends (Koegaki spec 2026-10-22-mac-app-store-edition,
-  // section 18, the privacy label). StoreKit asks Apple for the unlock's price and the purchase state
-  // (StoreEdition.swift, unlockProduct and unlockTransactions; the build's review notes, line 12), so the
-  // section names Apple as the recipient (round 7, item 4). What the page says about audio and the
-  // network holds for this edition too, and the section says so instead of repeating it.
-  const section = appStoreSection(html("/privacy"));
-  for (const sentence of [
-    `What this page says about your audio and transcripts, and about when ${SITE.name} uses the network, applies to this edition too.`,
-    "You buy and restore it through Apple, as an in-app purchase, so we never see your Apple Account or your payment details.",
-    "To show the price and whether you have bought it, the app asks Apple through the App Store.",
-    "There is no license key, so the app makes no license check.",
-    "Its updates come from the Mac App Store, so it never checks koegaki.com for new versions and never downloads an app package.",
-    "Beyond the requests this page names, the app sends nothing: no audio, text, identifier, usage data or diagnostics.",
-    "Its App Store privacy label reads Data Not Collected.",
-  ]) {
-    assert.ok(section.includes(sentence), `the App Store section does not say: ${sentence}`);
-  }
-  assert.doesNotMatch(section, /[\u2013\u2014]/, "the App Store section uses a dash as punctuation");
-});
+/** The store section's sentence on the first downloads: the speech model and the cleanup model are separate choices. */
+const STORE_CLEANUP_SENTENCE = `On a new install it requests no speech model file until you choose Download on the Home screen or pick a speech model in Settings, and ${STORE_CLEANUP_BY_CHOICE}.`;
 
 /**
- * Whether a sentence claims that a model downloads only when the person acts:
- * a no, nothing, never, not, none, neither or nor that governs a download (at
- * most three words before it, or as its object) beside "by itself", "on its
- * own" or "automatically"; or "only when", "unless", "until you", "without
- * your" or "unasked" in a sentence about downloading with no limit to the
- * cleanup model or the first download. Of the Mac App Store edition the claim
- * is false: once a speech model is on the Mac, a new version an update brings
- * downloads by itself. It is a tripwire for the likely wordings, not a proof
- * that no wording slips past.
+ * The privacy page's sections, word for word, in this build: the page is the
+ * privacy policy URL of the Mac App Store listing, so every sentence was
+ * reviewed against the apps and a change to any of them is a change to this
+ * list too. Each sentence is true of every copy its section names: the first
+ * two of every copy of Koegaki, the third of the website download, the last of
+ * the Mac App Store edition (rounds 7 and 8 of the review).
  */
-const NEGATED_DOWNLOAD = /\b(?:no|nothing|never|not|none|neither|nor)\b(?:\s+\S+){0,3}?\s+download|\bdownloads?\s+(?:no|nothing|none|neither)\b/i;
-const claimsNoAutomaticDownload = (sentence) =>
-  (NEGATED_DOWNLOAD.test(sentence) && /\b(?:by itself|on its own|automatically)\b/i.test(sentence)) ||
-  (/\b(?:only when|unless|until you|without your|unasked)\b/i.test(sentence) &&
-    /\bdownload/i.test(sentence) &&
-    !/\bcleanup model\b|\bfirst (?:model )?download\b/i.test(sentence));
-
-test("the privacy page says the Mac App Store edition asks before its first model download, downloads the cleanup model only when chosen, and downloads a new speech model by itself", () => {
-  // The store edition (1.13.14, build 48) asks before it downloads: on a new install whose selected speech
-  // model is not on the Mac, it requests nothing from the model origins by itself; Home's Get started row
-  // shows the speech model's size beside a Download button, and a speech model picked in Settings is the
-  // person's own act too (Koegaki spec 2026-11-23-first-launch-download-ask R1; round 7, item 3). On an
-  // install the question asked, the cleanup model downloads only when the person chooses it in Settings
-  // (D5). An install an earlier build ran in, or one that already held the model, is not asked
-  // (FirstDownloadQuestion.atLaunch), so the section says it of a new install without its model. Once a
-  // speech model is on the Mac, a new version an update brings downloads by itself (the answer holds at
-  // every later launch, and every launch then prepares the set the update pins), and the section says
-  // that too, positively (round 7, item 10). Whether the website download asks as well is held to the
-  // offered Mac download by the test after this one.
-  const section = appStoreSection(html("/privacy"));
-  for (const sentence of [STORE_ASK_SENTENCE, STORE_CLEANUP_SENTENCE, STORE_SPEECH_UPDATE]) {
-    assert.ok(section.includes(sentence), `the App Store section does not say: ${sentence}`);
-  }
-  for (const sentence of sentencesOf(section)) {
-    if (sentence === STORE_ASK_SENTENCE) continue;
-    assert.ok(
-      !claimsNoAutomaticDownload(sentence),
-      `the App Store section says a model downloads only when you act, but a new speech model an update brings downloads by itself: "${sentence}"`,
-    );
-  }
-  // The refusal's own cases: the forms it catches, and the true sentences it passes.
-  for (const claim of [
-    "It downloads no model by itself.",
-    "It never downloads a model by itself.",
-    "No model downloads on its own.",
-    "Nothing downloads automatically.",
-    "Neither model ever downloads automatically.",
-    "It downloads models only when you ask.",
-    "It downloads nothing without your say.",
-    "No model ever downloads unasked.",
-    "It downloads nothing until you choose Download.",
-  ]) {
-    assert.ok(claimsNoAutomaticDownload(claim), `the refusal passes "${claim}"`);
-  }
-  for (const fine of [
-    PRIVACY_CLEANUP,
-    STORE_CLEANUP_SENTENCE,
-    STORE_SPEECH_UPDATE,
-    "It never uploads audio while automatically downloading a speech update.",
-    "Its updates come from the Mac App Store, so it never checks koegaki.com for new versions and never downloads an app package.",
-  ]) {
-    assert.ok(!claimsNoAutomaticDownload(fine), `the refusal refuses "${fine}"`);
-  }
-});
-
-test("the privacy page's first download words fit the Mac download this build's home page offers, as the check vercel.json runs after next build finds", () => {
-  // From Mac 1.13.14 both Mac editions ask before their first model download (scripts/check-first-launch-copy.mjs
-  // says why and how). The check reads the build's own home page for the offered Mac download, so a
-  // download moved by the hosting settings alone is held too (round 7, item 7); this run holds this build.
-  assert.match(checkFirstLaunchCopy(fileURLToPath(BUILD_ROOT)), /fit the Mac download the site offers, \d+\.\d+\.\d+$/);
-  const { offered, problems } = firstLaunchBuildProblems(html("/"), html("/privacy"));
-  assert.equal(offered, versionOfMacLink(SITE.downloadUrl));
-  assert.deepEqual(problems, []);
-  // The boundary, pinned by literal links whatever the threshold constant says (round 7, item 8): this
-  // page is right for an offered 1.13.13 and wrong, three ways, for an offered 1.13.14.
-  const privacy = html("/privacy");
-  const at = (link) => firstLaunchCopyProblems(versionOfMacLink(link), privacy, { linux: LINUX_ON });
-  assert.deepEqual(at("https://github.com/vishutdhar/koegaki-releases/releases/download/v1.13.13/Koegaki-1.13.13.dmg"), []);
-  assert.equal(at("https://github.com/vishutdhar/koegaki-releases/releases/download/v1.13.14/Koegaki-1.13.14.dmg").length, 3);
-  // The expected Mac behavior is chosen by the offered version and asserted positively, with Windows and
-  // Linux held apart (round 7, item 9), on pages made for it.
-  const made = ({ network = "Dictation needs no internet connection.", website, store = STORE_ASK_SENTENCE }) =>
-    `<main><section><h2>${NETWORK_HEADING}</h2><p>${network}</p></section><section><h2>${WEBSITE_HEADING}</h2><p>${website}</p></section>` +
-    `<section><h2>${STORE_HEADING}</h2><p>${store}</p></section></main>`;
-  const today = made({ website: `${FIRST_LAUNCH_ALL} so dictation can then run offline.` });
-  const rewritten = (platforms) =>
-    made({ website: `On a Mac, a new install ${MAC_ASK} on the Home screen. On ${platforms}, the first launch downloads its speech model.` });
-  for (const [what, version, page, linux, count] of [
-    ["today's words, offered 1.13.13", "1.13.13", today, true, 0],
-    ["today's words, offered 1.13.14", "1.13.14", today, true, 3],
-    ["today's words, offered 1.14.0", "1.14.0", today, false, 3],
-    ["the rewrite, offered 1.13.14", "1.13.14", rewritten("Windows and Linux"), true, 0],
-    ["the rewrite naming Windows only while Linux is offered", "1.13.14", rewritten("Windows"), true, 1],
-    ["the rewrite naming Windows, no Linux offered", "1.13.14", rewritten("Windows"), false, 0],
-    ["the rewrite, offered 1.13.13", "1.13.13", rewritten("Windows and Linux"), true, 2],
-    [
-      "a Mac that fetches its model as soon as it opens, offered 1.13.14",
-      "1.13.14",
-      made({ website: "On a Mac, Koegaki fetches its speech model as soon as it opens. On Windows and Linux, the first launch downloads its speech model." }),
-      true,
-      1,
+function privacySections() {
+  const platforms = LINUX_ON ? "Mac, Windows and Linux" : "Mac and Windows";
+  return {
+    "Your audio and transcripts": [
+      "Speech recognition runs entirely on your device.",
+      `${SITE.name} never uploads your audio or your transcripts, never stores them on a server, and never sends them to us or anyone else.`,
+      "There is no account to create.",
+      // The text can go to the clipboard: every edition can leave a dictation there, and Windows's typed
+      // insertion with the clipboard restored never puts it there (inserter_model.rs, Type with Restore).
+      "Your text can go to the system clipboard so you can paste it.",
+      "If Universal Clipboard is on, macOS can share the clipboard with your other devices, and Windows can sync text left on the clipboard when you turn on clipboard sync.",
     ],
-    ["a store section without the ask", "1.13.13", made({ website: `${FIRST_LAUNCH_ALL}.`, store: "It differs in four ways." }), true, 1],
-    ["no website download section", "1.13.13", `<main><section><h2>${NETWORK_HEADING}</h2><p>x</p></section><section><h2>${STORE_HEADING}</h2><p>${STORE_ASK_SENTENCE}</p></section></main>`, true, 1],
+    "When it uses the network": [
+      "Dictation itself needs no internet connection at all.",
+      // ModelOrigins.forMirror (Mac 1.13.11 and later, the store's 1.13.14 too) and origins.rs (Windows and
+      // Linux 1.15.5); the Multilingual model on Windows and Linux is pinned to sherpa-onnx's own release.
+      `Every model file comes from our model mirror or, if that fails, from our releases on GitHub, except the Multilingual speech model on ${LINUX_ON ? "Windows and Linux" : "Windows"}, which comes from the releases of the open source sherpa-onnx project on GitHub.`,
+      "A model download is a plain request for the model files and carries nothing about you or your dictations.",
+      // At launch and every 86,400 seconds (bootstrapEntitlement on the Mac, start_daily_thread on Windows and
+      // Linux); only an installed cleanup model is ever offered (ModelUpdateCheck.updatableSets).
+      "Each app also fetches the model index from koegaki.com at launch and every 24 hours while it runs.",
+      "It can offer an update to a cleanup model you have installed, and that update downloads only when you choose it.",
+      "When an app update brings a new version of the speech model you use, the app downloads it by itself.",
+      "None of this ever includes audio or transcripts.",
+    ],
+    "The website download": [
+      `${SITE.name} from koegaki.com, for ${platforms}, uses the network for a few more things.`,
+      // True while the record of the offered Mac download says "downloads" (scripts/check-first-launch-record.mjs).
+      `On first launch, ${SITE.name} downloads its speech model so dictation can then run offline.`,
+      PRIVACY_CLEANUP,
+      // The computer's name is the instance name at activation: Host.current().localizedName on the Mac, the
+      // DNS host name on Windows, the host name on Linux; later checks send the key and the instance ID.
+      "The app verifies your license key with our licensing provider, Lemon Squeezy: at activation it sends the key and your computer's name, and while a key is stored it checks the key again, with the ID that activation was given, at launch and every 24 hours while the app runs.",
+      // The appcast and the Windows and Linux feeds all name GitHub release assets. The Mac downloads an update
+      // in the background and Windows and Linux when the person installs it, so the sentence says neither.
+      "It checks koegaki.com for new versions and downloads updates from our releases on GitHub.",
+      "None of this ever includes audio or transcripts.",
+    ],
+    "The Mac App Store edition": [
+      `What this page says about your audio and transcripts, and about when ${SITE.name} uses the network, applies to this edition too.`,
+      "You buy and restore it through Apple, as an in-app purchase, so we never see your Apple Account or your payment details.",
+      // StoreKit asks Apple for the unlock's price and the purchase state (StoreEdition.swift; review notes, line 12).
+      "To show the price and whether you have bought it, the app asks Apple through the App Store.",
+      "There is no license key, so the app makes no license check.",
+      "Its updates come from the Mac App Store, so it never checks koegaki.com for new versions and never downloads an app package.",
+      // Spec 2026-11-23-first-launch-download-ask R1 and D5: the speech question and the cleanup model are
+      // separate; a Clean pick in Settings is the person's own act, the speech question answered or not.
+      STORE_CLEANUP_SENTENCE,
+      "Beyond the requests this page names, the app sends nothing: no audio, text, identifier, usage data or diagnostics.",
+      "Its App Store privacy label reads Data Not Collected.",
+    ],
+  };
+}
+
+test("the privacy page's heading and description say what Koegaki does with audio and transcripts, word for word", () => {
+  // The heading says the voice stays on the computer, which it does: audio is never uploaded or put on the
+  // clipboard. The description says Koegaki never uploads, since the text can go to the clipboard (round 8, item 17).
+  const doc = html("/privacy");
+  assert.deepEqual([...doc.matchAll(/<h1\b[^>]*>([\s\S]*?)<\/h1>/g)].map((m) => renderedText(m[1]).trim()), ["Your voice never leaves your computer."]);
+  for (const [key, value] of [
+    ["name", "description"],
+    ["property", "og:description"],
+    ["name", "twitter:description"],
   ]) {
-    assert.equal(firstLaunchCopyProblems(version, page, { linux }).length, count, `${what}: ${JSON.stringify(firstLaunchCopyProblems(version, page, { linux }))}`);
+    assert.equal(decodeEntities(one(doc, key, value, "content")), PRIVACY_DESCRIPTION, `the privacy page's ${value}`);
   }
-  assert.equal(firstLaunchBuildProblems('<a href="x/Koegaki-1.13.11.dmg"></a><a href="x/Koegaki-1.13.14.dmg"></a>', privacy).problems.length, 1);
-  assert.equal(firstLaunchBuildProblems("<p>no download</p>", privacy).problems.length, 1);
 });
 
-test("check-first-launch-copy, run on this build as vercel.json runs it after next build, passes, and fails a build whose home page offers 1.13.14 while this privacy page stands", () => {
-  const script = fileURLToPath(new URL("../scripts/check-first-launch-copy.mjs", import.meta.url));
-  const passed = spawnSync(process.execPath, [script, fileURLToPath(BUILD_ROOT)], { encoding: "utf8" });
+test("the privacy page says, section by section and word for word, what each copy of Koegaki sends", () => {
+  const doc = html("/privacy");
+  for (const [heading, sentences] of Object.entries(privacySections())) {
+    assert.equal(sectionText(doc, heading), sentences.join(" "), `the privacy page's section "${heading}"`);
+  }
+  // Sentences the review found untrue, refused anywhere on the page or in its tags, so a rewrite cannot bring one
+  // back by updating the list above (rounds 7 and 8).
+  const said = [renderedText(doc), ...textBlocks(doc).standalone].join(" ");
+  for (const [untrue, why] of [
+    [/\btranscripts?\b[^.]*\bnever leaves?\b|\bnever leaves?\b[^.]*\btranscripts?\b/i, "the text can go to the clipboard"],
+    ["keeps your audio and transcripts on your", "the text can go to the clipboard"],
+    ["Your text goes to the system clipboard", "Windows can type the text without the clipboard"],
+    ["requests no model file", "a Clean pick in Settings downloads before the speech question is answered"],
+    ["only version metadata", "the page does not promise what an update check carries"],
+    ["keep dictating on your current model", "only the English handover keeps dictating"],
+    ["whether a newer speech", "only an installed cleanup model is ever offered"],
+    [/\bonce a day\b|\bdaily\b/, "the model index and the license check run at launch and every 24 hours"],
+    ["Automatic model downloads are disabled", "a new speech model an app update brings downloads by itself"],
+    ["downloads no model by itself", "a new speech model an app update brings downloads by itself"],
+    ["No model ever downloads by itself", "a new speech model an app update brings downloads by itself"],
+    ["never downloads a model on its own", "a new speech model an app update brings downloads by itself"],
+  ]) {
+    const says = typeof untrue === "string" ? said.includes(untrue) : untrue.test(said);
+    assert.ok(!says, `the privacy page says something untrue (${untrue}): ${why}`);
+  }
+});
+
+test("no page says the text never leaves the computer", () => {
+  // The dictated text can go to the system clipboard, which macOS and Windows can share with other devices, so
+  // a page says Koegaki never uploads it instead (the comparison pages' "where" row said "audio and text never
+  // leave it", round 8, item 2).
+  const leaves = /\b(?:text|transcripts?)\b[^.]*\bnever leaves?\b|\bnever leaves?\b[^.]*\b(?:text|transcripts?)\b/i;
+  for (const path of ROUTES) {
+    const { body, standalone } = textBlocks(html(path));
+    for (const text of [...body.map((b) => b.text), ...standalone]) {
+      for (const sentence of sentencesOf(text)) assert.doesNotMatch(sentence, leaves, `${path} says the text never leaves: "${sentence}"`);
+    }
+  }
+});
+
+test("the Mac download this build offers has a release record whose first launch is what the site's copy was written for", () => {
+  // scripts/check-first-launch-record.mjs, which Vercel runs after every build and npm test after its own, says
+  // why. The real build is held only to what it offers; the check's cases are frozen pages and records below.
+  assert.match(checkFirstLaunchRecord(fileURLToPath(BUILD_ROOT), fileURLToPath(RELEASES)), /^the Mac download the site offers, \d+\.\d+\.\d+, /);
+  assert.deepEqual(offeredMacVersions(html("/")), { versions: [SITE.downloadUrl.match(/\/Koegaki-(\d+\.\d+\.\d+)\.dmg$/)[1]], problems: [] });
+});
+
+test("the first launch check reads the rendered Mac download anchors and that version's record, never a version order or the page's words", () => {
+  const link = (version) => `https://github.com/vishutdhar/koegaki-releases/releases/download/v${version}/Koegaki-${version}.dmg`;
+  const page = (...anchors) => `<main>${anchors.join("")}</main>`;
+  const anchor = (href) => `<a class="button" href="${href}">Download for Mac</a>`;
+  // The anchors: only an <a>'s href, read as a URL, its path without the query (round 8, items 6 and 14).
+  assert.deepEqual(offeredMacVersions(page(anchor(link("1.13.11")), anchor(link("1.13.11")))), { versions: ["1.13.11"], problems: [] });
+  assert.deepEqual(offeredMacVersions(page(anchor(`${link("1.13.14")}?raw=1`))).versions, ["1.13.14"], "a query string hid the link");
+  assert.deepEqual(offeredMacVersions(page(`<a data-href="${link("1.13.11")}" href="${link("1.13.14")}">Download</a>`)).versions, ["1.13.14"], "a data attribute counted as a link");
+  assert.deepEqual(offeredMacVersions(page(`<div data-href="${link("1.13.11")}"></div>`)).versions, [], "a data attribute counted as a link");
+  assert.equal(offeredMacVersions(page(anchor("https://example.com/Koegaki.dmg"))).problems.length, 1);
+  // The record: missing, without the field, of another value, or not what the copy was written for, fails, and
+  // the failure names every place to rewrite. No version is compared with another: 1.13.9, which sorts after
+  // 1.13.14 as text, and a later release that ships older code are read from their records alone.
+  const records = {
+    "1.13.9": { firstLaunch: "downloads" },
+    "1.13.11": { firstLaunch: "downloads" },
+    "1.13.14": { firstLaunch: "asks" },
+    "1.13.15": { firstLaunch: "downloads" },
+    "1.13.16": {},
+    "1.13.17": { firstLaunch: "sometimes" },
+  };
+  const problemsAt = (home, copy) => firstLaunchRecordProblems(home, (version) => records[version], copy);
+  for (const [what, home, copy, expected] of [
+    ["1.13.11, which downloads, for copy written for a Mac that downloads", page(anchor(link("1.13.11"))), "downloads", []],
+    ["1.13.9, which downloads", page(anchor(link("1.13.9"))), "downloads", []],
+    ["1.13.14, which asks, for copy written for a Mac that asks", page(anchor(link("1.13.14"))), "asks", []],
+    ["1.13.15, a later release that downloads again", page(anchor(link("1.13.15"))), "downloads", []],
+    ["1.13.14, which asks, for copy written for a Mac that downloads", page(anchor(link("1.13.14"))), "downloads", [/1\.13\.14, asks before its first model download/]],
+    ["1.13.15, which downloads, for copy written for a Mac that asks", page(anchor(link("1.13.15"))), "asks", [/1\.13\.15, downloads its speech model on first launch/]],
+    ["a version with no record", page(anchor(link("1.13.20"))), "downloads", [/releases\/1\.13\.20\.json is missing/]],
+    ["a record without the field", page(anchor(link("1.13.16"))), "downloads", [/has no "firstLaunch"/]],
+    ["a record of another value", page(anchor(link("1.13.17"))), "downloads", [/"firstLaunch": "sometimes", not "downloads" or "asks"/]],
+    ["two Mac versions", page(anchor(link("1.13.11")), anchor(link("1.13.14"))), "downloads", [/offers 2 Mac versions/]],
+    ["no Mac download", page("<p>No link.</p>"), "downloads", [/offers 0 Mac versions/]],
+  ]) {
+    const problems = problemsAt(home, copy);
+    assert.equal(problems.length, expected.length, `${what}: ${JSON.stringify(problems)}`);
+    expected.forEach((pattern, i) => assert.match(problems[i], pattern, what));
+  }
+  const [rewrite] = problemsAt(page(anchor(link("1.13.14"))), "downloads");
+  for (const place of PLACES_TO_REWRITE) assert.ok(rewrite.includes(place), `the failure does not name ${place}`);
+  assert.match(rewrite, /set SITE_COPY_FIRST_LAUNCH to "asks"/);
+});
+
+test("check-first-launch-record, run as vercel.json and npm test run it after next build, passes this build and fails a frozen build whose offered Mac asks", () => {
+  const script = fileURLToPath(new URL("../scripts/check-first-launch-record.mjs", import.meta.url));
+  const passed = spawnSync(process.execPath, [script, fileURLToPath(BUILD_ROOT), fileURLToPath(RELEASES)], { encoding: "utf8" });
   assert.equal(passed.status, 0, passed.stderr);
-  assert.match(passed.stdout, /^check-first-launch-copy: the privacy page's first download words fit the Mac download the site offers, \d+\.\d+\.\d+\n$/);
+  assert.match(passed.stdout, /^check-first-launch-record: the Mac download the site offers, \d+\.\d+\.\d+, /);
   const dir = mkdtempSync(join(tmpdir(), "koegaki-first-launch-"));
   try {
-    mkdirSync(join(dir, "server", "app"), { recursive: true });
-    const promoted = `${GITHUB_DOWNLOAD}/v1.13.14/Koegaki-1.13.14.dmg`;
-    assert.ok(html("/").includes(SITE.downloadUrl), "the home page does not link the Mac download");
-    writeFileSync(join(dir, "server", "app", "index.html"), html("/").replaceAll(SITE.downloadUrl, promoted));
-    writeFileSync(join(dir, "server", "app", "privacy.html"), html("/privacy"));
-    const failed = spawnSync(process.execPath, [script, dir], { encoding: "utf8" });
+    mkdirSync(join(dir, "build", "server", "app"), { recursive: true });
+    mkdirSync(join(dir, "releases"));
+    writeFileSync(join(dir, "build", "server", "app", "index.html"), `<a href="${GITHUB_DOWNLOAD}/v1.13.14/Koegaki-1.13.14.dmg">Download</a>`);
+    writeFileSync(join(dir, "releases", "1.13.14.json"), JSON.stringify({ version: "1.13.14", firstLaunch: "asks", artifacts: {} }));
+    const failed = spawnSync(process.execPath, [script, join(dir, "build"), join(dir, "releases")], { encoding: "utf8" });
     assert.equal(failed.status, 1, failed.stdout);
-    assert.match(failed.stderr, /^check-first-launch-copy: the privacy page does not fit the Mac download the site offers:\n {2}the Mac download the site offers, 1\.13\.14, asks before its first model download, but the privacy page still says "On first launch, Koegaki downloads its speech model"/);
+    assert.match(failed.stderr, /^check-first-launch-record: the Mac download the site offers, 1\.13\.14, asks before its first model download/);
+    assert.match(failed.stderr, /app\/privacy\/page\.tsx/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test("the home page's pricing says the trial with a space a browser shows: free for 30 days", () => {
+test("the home page's pricing section says the trial with a space a browser shows: free for 30 days", () => {
   // The pricing once showed "free for 30days" (the compiler defect the spacing test reads for). Two inline
   // elements side by side, as in <span>30</span><em>days</em>, would show the same and pass the spacing
-  // test, which leaves sibling elements to their CSS, so the sentence itself is held (round 7, item 11).
-  assert.ok(renderedText(html("/")).includes("Try everything free for 30 days, then it's a single payment."), "the home page's pricing does not say free for 30 days");
+  // test, which leaves sibling elements to their CSS, so the sentence itself is held, in the pricing section
+  // itself, where a correct copy elsewhere on the page cannot stand in for it (round 7, item 11; round 8, item 18).
+  const trial = "Try everything free for 30 days, then it's a single payment.";
+  const pricingSays = (home) => {
+    const pricing = elementById(home, "pricing");
+    return pricing !== undefined && renderedText(pricing).includes(trial);
+  };
+  assert.ok(pricingSays(html("/")), "the pricing section does not say free for 30 days");
+  // Its own cases, on frozen pages: a pricing section that shows "30days" fails even with a correct copy of the
+  // sentence elsewhere on the page, and a page with no pricing section fails.
+  assert.ok(pricingSays(`<section id="pricing"><p>Try everything free for <span>30</span> days, then it&#x27;s a single payment.</p></section>`));
+  assert.ok(!pricingSays(`<section id="pricing"><p>Try everything free for <span>30</span><em>days</em>, then it&#x27;s a single payment.</p></section><footer><p>${trial}</p></footer>`));
+  assert.ok(!pricingSays(`<footer><p>${trial}</p></footer>`));
 });
 
-test("no page shows an emoji", () => {
-  // Visible copy carries no emojis; the Mac keycap for the Globe key said it with a globe emoji (round 7,
-  // item 13) and now says Globe. The Mac's modifier glyphs (⌃ ⌥ ⌘) are not emoji.
+/**
+ * What a page shows or reads aloud that visible copy may not carry: an emoji
+ * (an emoji presentation character, the emoji variation selector, or the
+ * combining keycap), an en or em dash, an ASCII hyphen used as a dash between
+ * spaces, or a contact address other than SITE.contactEmail. The page's text,
+ * its aria-label, title and alt values, and its links are read; its scripts and
+ * styles are not.
+ */
+function copyProblems(markup) {
+  const flowing = markup.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, " ");
+  const attributes = [...flowing.matchAll(/\s(?:aria-label|title|alt)="([^"]*)"/gi)].map((m) => decodeEntities(m[1]));
+  const problems = [];
+  for (const text of [renderedText(flowing), ...attributes]) {
+    for (const m of text.matchAll(/.{0,20}(?:\p{Emoji_Presentation}|\u{FE0F}|\u{20E3}).{0,20}/gu)) problems.push(`an emoji: "${m[0]}"`);
+    for (const m of text.matchAll(/.{0,20}[\u2013\u2014].{0,20}/g)) problems.push(`a dash: "${m[0]}"`);
+    for (const m of text.matchAll(/.{0,20}\s-\s.{0,20}/g)) problems.push(`a hyphen used as a dash: "${m[0]}"`);
+  }
+  for (const [address] of decodeEntities(flowing).matchAll(/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g)) {
+    if (address !== SITE.contactEmail) problems.push(`a contact address other than ${SITE.contactEmail}: ${address}`);
+  }
+  return problems;
+}
+
+test("no page shows an emoji, a dash used as punctuation, or a contact address other than the support address", () => {
+  // Visible copy carries no emojis and no dashes as punctuation, and support@freedom-terminal.com is the one
+  // contact address. The Mac keycap for the Globe key said it with a globe emoji (round 7, item 13) and now says
+  // Globe; the Mac's modifier glyphs (⌃ ⌥ ⌘) are not emoji. Tooltips and image alternatives are read too
+  // (round 8, item 21).
   const problems = [];
   for (const file of filesUnder(BUILT).filter((name) => name.endsWith(".html")).sort()) {
-    for (const m of renderedText(readUnder(BUILT, file).toString("utf8")).matchAll(/.{0,30}(?:\p{Emoji_Presentation}|\u{FE0F}).{0,30}/gu)) problems.push(`${file}: "${m[0]}"`);
+    for (const problem of copyProblems(readUnder(BUILT, file).toString("utf8"))) problems.push(`${file}: ${problem}`);
   }
   assert.deepEqual(problems, []);
+  // The check's own cases.
+  for (const [markup, kind] of [
+    ["<p>Press 1\u20E3 to start.</p>", "an emoji"],
+    ['<span title="Your globe \u{1F310}">Globe</span>', "an emoji"],
+    ['<img alt="A globe \u{1F310}" src="x.png">', "an emoji"],
+    ['<button aria-label="Go \u23ED\uFE0F">Go</button>', "an emoji"],
+    ["<p>Mac - Windows</p>", "a hyphen used as a dash"],
+    ["<p>Mac \u2014 Windows</p>", "a dash"],
+    ["<p>Write to hello@example.com.</p>", "a contact address other than"],
+    ['<a href="mailto:hello@example.com">Email us</a>', "a contact address other than"],
+  ]) {
+    assert.ok(copyProblems(markup).some((problem) => problem.startsWith(kind)), `copyProblems passes ${markup}`);
+  }
+  for (const markup of [
+    `<p>Email <a href="mailto:${SITE.contactEmail}">${SITE.contactEmail}</a>.</p>`,
+    "<p>A 30-day free trial, macOS 14+ · Apple Silicon.</p>",
+    "<kbd>⌃</kbd><kbd>⌥</kbd><kbd>⌘</kbd><kbd>Globe</kbd>",
+  ]) {
+    assert.deepEqual(copyProblems(markup), [], markup);
+  }
 });
 
 /**
@@ -1174,8 +1256,6 @@ const WINDOWS_WAIT =
   "That background download waits while your PC is on a connection Windows treats as metered, such as a cellular link or a network you have set as metered, which you can do for a phone hotspot.";
 const BOTH_WAIT =
   "That background download waits while your computer is on a connection it treats as costly, such as an iPhone's Personal Hotspot on a Mac or a network you have set as metered in Windows.";
-const PRIVACY_WAIT =
-  "That download, and the cleanup model download, waits while your computer is on a connection it treats as costly, and starts by itself once you are back on an ordinary connection.";
 /**
  * The same wait on Linux (Koegaki spec 2026-10-12-linux-platform-gaps rules 6
  * and 7): NetworkManager's Metered property, yes or guess yes, is costly, and
@@ -1196,22 +1276,9 @@ const REVIEWED_WAIT_SENTENCES = new Map([
   [BOTH_WAIT, { where: onPages(["/", "/offline-dictation"], []), why: "the same rule for both platforms, each example under its own OS" }],
   [THREE_WAIT, { where: onPages([], ["/", "/offline-dictation"]), why: "the same rule on all three platforms, each example under its own OS" }],
   [LINUX_WAIT, { where: onPages([], ["/linux"]), why: "Linux waits on NetworkManager's metered verdict, which the user can set" }],
-  [PRIVACY_WAIT, { where: ["/privacy"], why: "names the two downloads that wait, not every download the app starts" }],
-  [
-    "Costly connections include an iPhone's Personal Hotspot and Low Data Mode on a Mac, and in Windows a cellular link and any network you marked as metered, which you can do for a phone hotspot.",
-    { where: onPages(["/privacy"], []), why: "each OS's own signal" },
-  ],
-  [
-    "Costly connections include an iPhone's Personal Hotspot and Low Data Mode on a Mac, in Windows a cellular link and any network you marked as metered, which you can do for a phone hotspot, and on Linux any connection NetworkManager treats as metered.",
-    { where: onPages([], ["/privacy"]), why: "each OS's own signal, Linux's being NetworkManager's metered verdict" },
-  ],
-  [
-    "A download you start yourself, and the first download after you install, go ahead on any connection.",
-    { where: ["/privacy"], why: "a download the user starts and the first install have no gate on either platform" },
-  ],
 ]);
 /** The sentences that state the wait itself. */
-const WAIT_CLAIMS = [MAC_WAIT, WINDOWS_WAIT, BOTH_WAIT, THREE_WAIT, LINUX_WAIT, PRIVACY_WAIT];
+const WAIT_CLAIMS = [MAC_WAIT, WINDOWS_WAIT, BOTH_WAIT, THREE_WAIT, LINUX_WAIT];
 
 /**
  * A page's text in runs: paragraphs run on into one another until a heading or
@@ -1248,9 +1315,11 @@ test("every page that describes the background model download says when it waits
       );
     }
   }
-  // Where it is described today: the privacy page, and the home and landing
-  // page prose and network FAQs, each FAQ in its JSON-LD (standalone) too, so
-  // the visible answer and the structured data cannot disagree.
+  // Where it is described today: the home and landing page prose and network
+  // FAQs, each FAQ in its JSON-LD (standalone) too, so the visible answer and
+  // the structured data cannot disagree. The privacy page no longer describes
+  // the background download or its waits: it says only that the app downloads
+  // a new speech model by itself (round 8 of its review, items 4 and 12).
   assert.deepEqual([...described].sort(), [
     "/ body",
     "/ standalone",
@@ -1258,7 +1327,6 @@ test("every page that describes the background model download says when it waits
     "/mac body",
     "/mac standalone",
     "/offline-dictation body",
-    "/privacy body",
     "/windows body",
     "/windows standalone",
   ]);
@@ -1299,10 +1367,11 @@ test("every sentence that names a costly connection is a reviewed one, on exactl
  * downloads the cleanup model only when the person chooses it (Koegaki spec
  * 2026-11-23-first-launch-download-ask D5; see the test of that section); any
  * other such words are refused there too. The privacy page says it in its own words: the cleanup model
- * downloads on its own after the speech model, on a Mac only when the app runs
- * natively on Apple Silicon (rule 3: an Intel Mac, or the app under Rosetta,
- * downloads nothing by itself), and its wait sentence names the cleanup model
- * download beside the speech model an update brings.
+ * downloads on its own after the speech model when the computer has the power,
+ * connection and disk space for it (the battery hold, the costly connection
+ * hold and the free space check, CleanupAutoDownload.swift and cleanup_auto.rs),
+ * on a Mac only when the app runs natively on Apple Silicon (rule 3: an Intel
+ * Mac, or the app under Rosetta, downloads nothing by itself).
  */
 const CLEANUP_LISTED = "the speech model download on first launch and the cleanup model download that follows it";
 /**
@@ -1319,7 +1388,7 @@ const CLEANUP_NATIVE_ONLY = {
 };
 const CLEANUP_WAIT = "The cleanup model download waits the same way.";
 const PRIVACY_CLEANUP =
-  "Once that is done, the cleanup model downloads on its own (on a Mac, only when the app runs natively on Apple Silicon), and cleanup stays off until you turn it on.";
+  "Once that is done, the cleanup model downloads on its own when your computer has the power, connection and disk space for it (on a Mac, only when the app runs natively on Apple Silicon), and cleanup stays off until you turn it on.";
 
 /**
  * Whether a run of `path` (its `part`, body or standalone) says the cleanup
@@ -1369,7 +1438,6 @@ test("every list of what goes online names the cleanup model download that follo
       if (path === "/privacy") {
         const at = sentences.indexOf(PRIVACY_CLEANUP);
         assert.ok(at > 0 && /^On first launch, Koegaki downloads its speech model\b/.test(sentences[at - 1]), `${path} ${part} does not say, right after the speech model download, that the cleanup model downloads on its own`);
-        assert.ok(sentences.includes(PRIVACY_WAIT), `${path} ${part} does not say the cleanup model download waits`);
         continue;
       }
       assert.ok(run.includes(CLEANUP_LISTED), `${path} ${part} lists the speech model download without the cleanup model download that follows it`);
@@ -1461,12 +1529,13 @@ test("every list of what goes online names the cleanup model download that follo
  * wired into both AutomaticDownloads in KoegakiMacApp.swift). A transfer under
  * way is not stopped, so the sentence says the download does not start, not
  * that it waits. Windows and Linux have no battery rule, so the Mac page says
- * it in its own words, and the home, offline and privacy pages, which cover
- * every platform, say it of a Mac by name. Each says it right after each
- * sentence that says the downloads wait on a costly connection: after the wait
- * itself where it describes the speech model an update brings, after the
- * cleanup wait where it lists both, and on the privacy page after the costly
- * connections it names.
+ * it in its own words, and the home and offline pages, which cover every
+ * platform, say it of a Mac by name. Each says it right after each sentence
+ * that says the downloads wait on a costly connection: after the wait itself
+ * where it describes the speech model an update brings, and after the cleanup
+ * wait where it lists both. The privacy page names no wait and no battery: it
+ * says the cleanup model downloads when the computer has the power, connection
+ * and disk space for it (round 8 of its review, item 12).
  */
 const MAC_BATTERY = "It also does not start while your Mac is on battery below 20 percent, and goes ahead once the Mac is plugged in.";
 const MAC_BATTERY_BOTH =
@@ -1480,7 +1549,7 @@ const REVIEWED_BATTERY = new Map([
   [MAC_BATTERY, ["/mac"]],
   [MAC_BATTERY_BOTH, ["/mac"]],
   [ON_A_MAC_BATTERY, ["/offline-dictation"]],
-  [ON_A_MAC_BATTERY_BOTH, ["/", "/offline-dictation", "/privacy"]],
+  [ON_A_MAC_BATTERY_BOTH, ["/", "/offline-dictation"]],
 ]);
 /**
  * What must follow a wait sentence on each page that says the battery hold:
@@ -1493,7 +1562,7 @@ const BATTERY_AFTER_WAIT = {
   "/offline-dictation": { waits: [BOTH_WAIT, THREE_WAIT], one: ON_A_MAC_BATTERY, both: ON_A_MAC_BATTERY_BOTH },
 };
 
-test("the Mac, home, offline and privacy pages say the Mac's automatic downloads do not start on a low battery wherever they say they wait, and no other page names the battery", () => {
+test("the Mac, home and offline pages say the Mac's automatic downloads do not start on a low battery wherever they say they wait, and no other page names the battery", () => {
   const said = [];
   const pagesOf = new Map([...REVIEWED_BATTERY.keys()].map((sentence) => [sentence, new Set()]));
   for (const path of ROUTES) {
@@ -1506,15 +1575,6 @@ test("the Mac, home, offline and privacy pages say the Mac's automatic downloads
             `${path} ${part} says something unreviewed about the battery: "${sentence}"`,
           );
           pagesOf.get(sentence).add(path);
-        }
-        if (path === "/privacy") {
-          if (sentence !== PRIVACY_WAIT) return;
-          said.push(`${path} ${part}`);
-          assert.ok(
-            /^Costly connections include\b/.test(sentences[at + 1] ?? "") && sentences[at + 2] === ON_A_MAC_BATTERY_BOTH,
-            `${path} ${part} says the two downloads wait on a costly connection without, after the connections it names, the Mac's low battery hold`,
-          );
-          return;
         }
         const rule = BATTERY_AFTER_WAIT[path];
         if (!rule?.waits.includes(sentence)) return;
@@ -1530,7 +1590,7 @@ test("the Mac, home, offline and privacy pages say the Mac's automatic downloads
   // The home page's network answer in the body and in the JSON-LD; the Mac
   // page's speech model prose and network answer in the body, and its network
   // answer in the JSON-LD; the offline page's speech model prose and network
-  // answer; the privacy page's network section.
+  // answer.
   assert.deepEqual(said.sort(), [
     "/ body",
     "/ standalone",
@@ -1539,7 +1599,6 @@ test("the Mac, home, offline and privacy pages say the Mac's automatic downloads
     "/mac standalone",
     "/offline-dictation body",
     "/offline-dictation body",
-    "/privacy body",
   ]);
   for (const [sentence, where] of REVIEWED_BATTERY) {
     assert.deepEqual([...pagesOf.get(sentence)].sort(), [...where].sort(), `pages that say "${sentence}"`);
@@ -1933,8 +1992,15 @@ function releaseRecordProblems(record, version) {
   if (!isPlainObject(record)) return ["the record is not an object"];
   const problems = [];
   const sameKeys = (object, expected) => Object.keys(object).sort().join() === [...expected].sort().join();
-  if (!sameKeys(Object.fromEntries(Object.entries(record).filter(([key]) => key !== "note" && key !== "channel")), ["version", "artifacts"])) {
-    problems.push(`the record holds ${JSON.stringify(Object.keys(record))}, not version, artifacts, an optional channel and an optional note`);
+  const optional = ["note", "channel", "firstLaunch"];
+  if (!sameKeys(Object.fromEntries(Object.entries(record).filter(([key]) => !optional.includes(key))), ["version", "artifacts"])) {
+    problems.push(`the record holds ${JSON.stringify(Object.keys(record))}, not version, artifacts, an optional channel, an optional firstLaunch and an optional note`);
+  }
+  // What the release does on a new Mac's first launch, which the check after every build reads for the offered Mac
+  // download (scripts/check-first-launch-record.mjs): it downloads its speech model, or it asks first. A Mac record's.
+  if ("firstLaunch" in record) {
+    if (!FIRST_LAUNCH_VALUES.includes(record.firstLaunch)) problems.push(`firstLaunch ${JSON.stringify(record.firstLaunch)} is not "downloads" or "asks"`);
+    if (!isPlainObject(record.artifacts?.dmg)) problems.push("the record says what a new Mac does on first launch but holds no disk image");
   }
   if (record.version !== version) problems.push(`the record names version ${JSON.stringify(record.version)}, not ${version}`);
   if ("note" in record && typeof record.note !== "string") problems.push("the note is not a string");
@@ -2119,6 +2185,16 @@ test("the release record check refuses a record that is malformed or names anoth
     ["another version", (r) => (r.version = "1.9.1"), /names version "1\.9\.1"/],
     ["an unknown top level key", (r) => (r.extra = 1), /the record holds/],
     ["a note that is not text", (r) => (r.note = 7), /note is not a string/],
+    ["a first launch of another kind", (r) => (r.firstLaunch = "sometimes"), /firstLaunch "sometimes" is not "downloads" or "asks"/],
+    ["a first launch that is not text", (r) => (r.firstLaunch = true), /firstLaunch true is not/],
+    [
+      "a first launch on a record with no disk image",
+      (r) => {
+        r.firstLaunch = "downloads";
+        delete r.artifacts.dmg;
+      },
+      /says what a new Mac does on first launch but holds no disk image/,
+    ],
     ["no artifact at all", (r) => (r.artifacts = {}), /artifacts holds \[\], not one or more of a dmg, an exe and a deb/],
     ["artifacts that are a list", (r) => (r.artifacts = [r.artifacts.dmg, r.artifacts.exe]), /artifacts is not an object/],
     ["no artifacts", (r) => delete r.artifacts, /artifacts is not an object/],
