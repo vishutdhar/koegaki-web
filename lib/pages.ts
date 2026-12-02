@@ -268,7 +268,7 @@ export const LANDING_PAGES: LandingPage[] = [
     faqs: [
       {
         q: "Does Koegaki work on Intel Macs?",
-        a: `Koegaki for Mac is made for Apple Silicon (M1 and later) on macOS 14 or later, where the speech model runs on the Neural Engine, and that is the only kind of Mac we test and support. The app is universal, so it also opens on an Intel Mac with macOS 14 or later. An Intel Mac has no Neural Engine, so there the speech model runs on the processor, and the cleanup model does not download by itself. The ${SITE.trialDays}-day free trial is the way to find out how it runs on yours.`,
+        a: `Koegaki for Mac is made for Apple Silicon (M1 and later) on macOS 14 or later, where the speech model runs on the Neural Engine, and that is the only kind of Mac we test and support. The app is universal, so it also opens on an Intel Mac with macOS 14 or later. An Intel Mac has no Neural Engine, so there the speech model runs on the processor, and the cleanup model does not download by itself while cleanup is off. The ${SITE.trialDays}-day free trial is the way to find out how it runs on yours.`,
       },
       {
         q: "Is this different from the dictation built into macOS?",
@@ -368,7 +368,7 @@ export const LANDING_PAGES: LandingPage[] = [
       "macOS 14.0 or later, Windows 10, Windows 11, Debian 12 or later, Ubuntu 22.04 or later",
       "macOS 14.0 or later, Windows 10, Windows 11",
     ),
-    lastModified: lastModified("2026-10-20"),
+    lastModified: lastModified("2026-12-02"),
     name: "Offline dictation",
     title: ifLinux("Offline dictation software for Mac, Windows and Linux", "Offline dictation software for Mac and Windows"),
     description: `Dictation that works with no internet connection. The speech model runs on your ${ifLinux("own computer", "Mac or PC")}, so it keeps working on a plane or behind a firewall. ${price} one-time.`,
@@ -420,7 +420,7 @@ export const LANDING_PAGES: LandingPage[] = [
       },
       {
         q: "Can I use it in a corporate environment that blocks unknown services?",
-        a: `Yes, once it is set up. Dictation itself makes no network requests. First launch needs to download a speech model and activation needs to reach our licensing provider, so those hosts must be allowed once. The app connects out only for licence activation and a daily licence check with Lemon Squeezy (our licensing provider), version and model checks with koegaki.com, and downloads of updates from our hosting storage, and model downloads: the list of available models comes from koegaki.com. On Mac every model file comes from our model mirror at koegaki-models.vishutdhar.workers.dev and nowhere else. On ${ifLinux("Windows and Linux", "Windows")} the English speech, voice-detection and cleanup models come from the same mirror, and the multilingual speech model comes from GitHub releases. None of these carry audio or text.`,
+        a: `Yes, once it is set up. Dictation itself makes no network requests. Activating a licence key, the speech model download on first launch and the cleanup model download that follows it (on a Mac, only when the app runs natively on Apple Silicon) need the network, so those hosts must be allowed once. The app connects out only for licence activation and licence checks with Lemon Squeezy (our licensing provider), version and model checks with koegaki.com, and downloads of models and app updates. Model files come from our model mirror at koegaki-models.vishutdhar.workers.dev or from our releases on GitHub, which github.com serves from release-assets.githubusercontent.com, except the multilingual speech model on ${ifLinux("Windows and Linux", "Windows")}, which comes from the releases of the open source sherpa-onnx project on GitHub. App updates come from our releases on GitHub too. None of these carry audio or text.`,
       },
       {
         q: "Is there a word limit?",

@@ -41,7 +41,7 @@ export const PLACES_TO_REWRITE = Object.freeze([
   'app/privacy/page.tsx: the "The website download" section ("On first launch, Koegaki downloads its speech model", and the cleanup model that follows it)',
   "components/faq.tsx: the home page's network answer (the speech model download on first launch, and the cleanup model download that follows it)",
   'lib/pages.ts: the /mac page ("The model downloads once, on first launch", and its network answer)',
-  'lib/pages.ts: the /offline-dictation page (its first launch sentences, and the "and nowhere else" model answer)',
+  "lib/pages.ts: the /offline-dictation page (its first launch sentences, and its answer for a corporate network, which names the first launch downloads)",
 ]);
 
 /** What a fact means, in words. */
@@ -96,7 +96,7 @@ export function firstLaunchRecordProblems(home, readRecord, facts, copy = SITE_C
   if (recorded !== url) return [`the Mac download the site offers, ${url}, is not the disk image releases/${version}.json names, ${recorded}`];
   if (!Object.hasOwn(facts, version)) {
     return [
-      `${FACTS_FILE} has no line for ${version}: add "${version}": "downloads" or "asks", what ${version} does on a new Mac. To tell which, install that build on a Mac with no Koegaki model and see whether it downloads at once or asks first. A hint, not proof: a build that can ask holds Sources/KoegakiMacKit/FirstDownloadQuestion.swift at its tag, mac-v${version}`,
+      `${FACTS_FILE} has no line for ${version}: add "${version}": "downloads" or "asks", what ${version} does on a new Mac. To tell which, use a new macOS user account or a clean virtual machine that has never run Koegaki and holds no Koegaki model, on a working connection, and see whether the build downloads at once or asks first. A hint, not proof: a build that can ask holds Sources/KoegakiMacKit/FirstDownloadQuestion.swift at its tag, mac-v${version}`,
     ];
   }
   const fact = facts[version];

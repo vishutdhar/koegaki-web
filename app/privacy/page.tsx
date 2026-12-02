@@ -103,27 +103,27 @@ export default function PrivacyPage() {
                 {ifLinux(
                   <>
                     {SITE.name}{" "}from koegaki.com, for Mac, Windows and Linux, uses the network for a few
-                    more things. On first launch, {SITE.name}{" "}downloads its speech model so dictation can
-                    then run offline. Once the speech model is ready, the cleanup model can
-                    download on its own (on a Mac, only when the app runs natively on Apple Silicon), and
-                    cleanup stays off until you turn it on. The app
-                    verifies your license key with our licensing provider, Lemon Squeezy: at activation it
-                    sends the key and your computer&apos;s name, and while a key is stored it checks the key
-                    again, with the ID that activation was given, at launch and every 24 hours while the app
-                    runs. It checks koegaki.com for new versions and downloads updates from our releases on
-                    GitHub. None of this ever includes audio or transcripts.
+                    more things. On first launch, {SITE.name}{" "}downloads its speech model, unless it is
+                    already on your computer, so dictation can then run offline. Once the speech model is
+                    ready, the cleanup model can download on its own, and cleanup stays off until you turn
+                    it on. The app verifies your license key with our licensing provider, Lemon Squeezy: at
+                    activation it sends the key and a device name, normally your computer&apos;s name, and
+                    while a key is stored it checks the key again, with the ID that activation was given, at
+                    launch and every 24 hours while the app runs. It checks koegaki.com for new versions and
+                    downloads updates from our releases on GitHub. None of this ever includes audio or
+                    transcripts.
                   </>,
                   <>
-                    {SITE.name}{" "}from koegaki.com, for Mac and Windows, uses the network for a few more
-                    things. On first launch, {SITE.name}{" "}downloads its speech model so dictation can then
-                    run offline. Once the speech model is ready, the cleanup model can
-                    download on its own (on a Mac, only when the app runs natively on Apple Silicon), and
-                    cleanup stays off until you turn it on. The app
-                    verifies your license key with our licensing provider, Lemon Squeezy: at activation it
-                    sends the key and your computer&apos;s name, and while a key is stored it checks the key
-                    again, with the ID that activation was given, at launch and every 24 hours while the app
-                    runs. It checks koegaki.com for new versions and downloads updates from our releases on
-                    GitHub. None of this ever includes audio or transcripts.
+                    {SITE.name}{" "}from koegaki.com, for Mac and Windows, uses the network for a few
+                    more things. On first launch, {SITE.name}{" "}downloads its speech model, unless it is
+                    already on your computer, so dictation can then run offline. Once the speech model is
+                    ready, the cleanup model can download on its own, and cleanup stays off until you turn
+                    it on. The app verifies your license key with our licensing provider, Lemon Squeezy: at
+                    activation it sends the key and a device name, normally your computer&apos;s name, and
+                    while a key is stored it checks the key again, with the ID that activation was given, at
+                    launch and every 24 hours while the app runs. It checks koegaki.com for new versions and
+                    downloads updates from our releases on GitHub. None of this ever includes audio or
+                    transcripts.
                   </>,
                 )}
               </p>

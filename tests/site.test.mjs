@@ -347,11 +347,15 @@ function privacySections() {
     "The website download": [
       `${SITE.name} from koegaki.com, for ${platforms}, uses the network for a few more things.`,
       // True while the record of the offered Mac download says "downloads" (scripts/check-first-launch-record.mjs).
-      `On first launch, ${SITE.name} downloads its speech model so dictation can then run offline.`,
+      // A model already in the shared cache is used, not downloaded again (round 11, item 4); the fact still describes a
+      // fresh Mac with no model.
+      `On first launch, ${SITE.name} downloads its speech model, unless it is already on your computer, so dictation can then run offline.`,
       PRIVACY_CLEANUP,
       // The computer's name is the instance name at activation: Host.current().localizedName on the Mac, the
       // DNS host name on Windows, the host name on Linux; later checks send the key and the instance ID.
-      "The app verifies your license key with our licensing provider, Lemon Squeezy: at activation it sends the key and your computer's name, and while a key is stored it checks the key again, with the ID that activation was given, at launch and every 24 hours while the app runs.",
+      // A generic name stands in when the computer's name cannot be read ("Mac", "Windows PC", "Linux computer";
+      // round 11, item 5).
+      "The app verifies your license key with our licensing provider, Lemon Squeezy: at activation it sends the key and a device name, normally your computer's name, and while a key is stored it checks the key again, with the ID that activation was given, at launch and every 24 hours while the app runs.",
       // The appcast and the Windows and Linux feeds all name GitHub release assets. The Mac downloads an update
       // in the background and Windows and Linux when the person installs it, so the sentence says neither.
       "It checks koegaki.com for new versions and downloads updates from our releases on GitHub.",
@@ -397,7 +401,7 @@ test("the privacy page says, section by section and word for word, what each cop
   // back by updating the list above (rounds 7 and 8).
   const said = [renderedText(doc), ...textBlocks(doc).standalone].join(" ");
   for (const [untrue, why] of [
-    [/\btranscripts?\b[^.]*\bnever leaves?\b|\bnever leaves?\b[^.]*\btranscripts?\b/i, "the text can go to the clipboard"],
+    [claimsTextNeverLeaves, "the text can go to the clipboard"],
     ["keeps your audio and transcripts on your", "the text can go to the clipboard"],
     ["Your text goes to the system clipboard", "Windows can type the text without the clipboard"],
     ["requests no model file", "a Clean pick in Settings downloads before the speech question is answered"],
@@ -414,21 +418,36 @@ test("the privacy page says, section by section and word for word, what each cop
     ["No model ever downloads by itself", "a new speech model an app update brings downloads by itself"],
     ["never downloads a model on its own", "a new speech model an app update brings downloads by itself"],
   ]) {
-    const says = typeof untrue === "string" ? said.includes(untrue) : untrue.test(said);
+    const says = typeof untrue === "string" ? said.includes(untrue) : typeof untrue === "function" ? untrue(said) : untrue.test(said);
     assert.ok(!says, `the privacy page says something untrue (${untrue}): ${why}`);
   }
 });
+
+/**
+ * Whether a text claims the text or the transcripts never leave: the subject
+ * right before "never leave" or "never leaves", one word or two joined by and
+ * or or, names them. "Your audio never leaves your computer, and your text can
+ * sync" makes no such claim (round 11, item 8).
+ */
+const claimsTextNeverLeaves = (text) =>
+  [...text.matchAll(/((?:\b\w+\s+(?:and|or)\s+)?\b\w+)\s+never\s+leaves?\b/gi)].some(([, subject]) => /\b(?:text|transcripts?)\b/i.test(subject));
 
 test("no page says the text never leaves the computer", () => {
   // The dictated text can go to the system clipboard, which macOS and Windows can share with other devices, so
   // a page says Koegaki never uploads it instead (the comparison pages' "where" row said "audio and text never
   // leave it", round 8, item 2).
-  const leaves = /\b(?:text|transcripts?)\b[^.]*\bnever leaves?\b|\bnever leaves?\b[^.]*\b(?:text|transcripts?)\b/i;
   for (const path of ROUTES) {
     const { body, standalone } = textBlocks(html(path));
     for (const text of [...body.map((b) => b.text), ...standalone]) {
-      for (const sentence of sentencesOf(text)) assert.doesNotMatch(sentence, leaves, `${path} says the text never leaves: "${sentence}"`);
+      for (const sentence of sentencesOf(text)) assert.ok(!claimsTextNeverLeaves(sentence), `${path} says the text never leaves: "${sentence}"`);
     }
+  }
+  // Its own cases: the subject of the claim decides.
+  for (const claim of ["The speech model runs locally; audio and text never leave it.", "Voice and transcripts never leave your computer.", "Your text never leaves your Mac."]) {
+    assert.ok(claimsTextNeverLeaves(claim), `the refusal passes "${claim}"`);
+  }
+  for (const fine of ["Your audio never leaves your computer, and your text can sync through the clipboard.", "Your voice never leaves your machine.", "Words on your list are recognised more often, and they still never leave your Mac."]) {
+    assert.ok(!claimsTextNeverLeaves(fine), `the refusal refuses "${fine}"`);
   }
 });
 
@@ -476,6 +495,7 @@ test("the first launch check reads every Mac download button, its record's disk 
     ["every Mac button linking /buy, beside Mac links for other visitors", page(...Array(4).fill(button("/buy")), `<a href="${link("1.13.11")}">Download for Mac</a>`), "downloads", Array(4).fill(/the Mac download button <a href="\/buy".* links https:\/\/koegaki\.com\/buy, which is not a Koegaki disk image/)],
     ["one Mac button of four linking elsewhere", page(button(link("1.13.11")), button(link("1.13.11")), button(link("1.13.11")), button("https://example.com/")), "downloads", [/links https:\/\/example\.com\/, which is not a Koegaki disk image/]],
     ["two Mac disk images", page(button(link("1.13.11")), button(link("1.13.14"))), "downloads", [/link 2 different disk images/]],
+    ["the right first button and a second on another host with the same file name", page(button(link("1.13.11")), button("https://example.com/releases/download/v1.13.11/Koegaki-1.13.11.dmg")), "downloads", [/link 2 different disk images/]],
     ["a query on the offered link", page(button(`${link("1.13.11")}?different=1`)), "downloads", [/1\.13\.11\.dmg\?different=1, is not the disk image releases\/1\.13\.11\.json names/]],
     ["a fragment on the offered link", page(button(`${link("1.13.11")}#top`)), "downloads", [/1\.13\.11\.dmg#top, is not the disk image/]],
     ["a disk image under another release's folder", page(button(link("1.13.11", "1.15.5"))), "downloads", [/v1\.15\.5\/Koegaki-1\.13\.11\.dmg, is not the disk image releases\/1\.13\.11\.json names, .*v1\.13\.11\/Koegaki-1\.13\.11\.dmg/]],
@@ -483,7 +503,7 @@ test("the first launch check reads every Mac download button, its record's disk 
     ["a record naming another version", page(button(link("1.13.12"))), "downloads", [/releases\/1\.13\.12\.json names version "1\.13\.13", not 1\.13\.12/]],
     ["a release with no disk image", page(button(link("1.15.5"))), "downloads", [/releases\/1\.15\.5\.json names no disk image/]],
     ["a version with no record", page(button(link("1.13.20"))), "downloads", [/releases\/1\.13\.20\.json is missing/]],
-    ["a version with no fact", page(button(link("1.13.16"))), "downloads", [/has no line for 1\.13\.16: .*install that build on a Mac with no Koegaki model and see whether it downloads at once or asks first\. A hint, not proof/]],
+    ["a version with no fact", page(button(link("1.13.16"))), "downloads", [/has no line for 1\.13\.16: .*use a new macOS user account or a clean virtual machine that has never run Koegaki and holds no Koegaki model, on a working connection, and see whether the build downloads at once or asks first\. A hint, not proof/]],
     ["a fact of another value", page(button(link("1.13.17"))), "downloads", [/says 1\.13\.17 is "sometimes", not "downloads" or "asks"/]],
     ["no Mac download button", page(`<a href="${link("1.13.11")}">Download for Mac</a>`), "downloads", [/has no Mac download button/]],
   ]) {
@@ -1452,10 +1472,11 @@ test("every sentence that names a costly connection is a reviewed one, on exactl
  * downloads the cleanup model only when the person chooses it (Koegaki spec
  * 2026-11-23-first-launch-download-ask D5; see the test of that section); any
  * other such words are refused there too. The privacy page says it in its own words: once the speech
- * model is ready, the cleanup model can download on its own, on a Mac only when
- * the app runs natively on Apple Silicon (rule 3: an Intel Mac, or the app under
- * Rosetta, downloads nothing by itself). It names none of the holds, which
- * differ by platform (round 9 of its review, item 2).
+ * model is ready, the cleanup model can download on its own. It names none of
+ * the holds, which differ by platform (round 9 of its review, item 2), and no
+ * Apple Silicon limit: that limit is the background download's while cleanup is
+ * off, and a Clean setting kept from before reloads its model at launch on any
+ * Mac (round 11, item 1).
  */
 const CLEANUP_LISTED = "the speech model download on first launch and the cleanup model download that follows it";
 /**
@@ -1471,8 +1492,7 @@ const CLEANUP_NATIVE_ONLY = {
   "/offline-dictation": "(on a Mac, only when the app runs natively on Apple Silicon)",
 };
 const CLEANUP_WAIT = "The cleanup model download waits the same way.";
-const PRIVACY_CLEANUP =
-  "Once the speech model is ready, the cleanup model can download on its own (on a Mac, only when the app runs natively on Apple Silicon), and cleanup stays off until you turn it on.";
+const PRIVACY_CLEANUP = "Once the speech model is ready, the cleanup model can download on its own, and cleanup stays off until you turn it on.";
 
 /**
  * Whether a run of `path` (its `part`, body or standalone) says the cleanup
@@ -1520,9 +1540,17 @@ const NETWORK_LISTINGS = [
   ...(LINUX_ON ? [["/linux", "Does it need an internet connection?"]] : []),
   ["/mac", "Does it need an internet connection?"],
   ["/offline-dictation", "What still uses the network"],
+  // The answer for a corporate network names the hosts to allow, not the update checks and waits (round 11, item 3).
+  ["/offline-dictation", "Can I use it in a corporate environment that blocks unknown services?", "hosts"],
   ["/privacy", "The website download"],
   ["/windows", "Does it work without internet?"],
 ];
+/** The hosts the answer for a corporate network names: the model mirror, our releases on GitHub and their asset host, and koegaki.com. */
+const HOSTS_TO_ALLOW = ["koegaki-models.vishutdhar.workers.dev", "github.com", "release-assets.githubusercontent.com", "koegaki.com"];
+/** The pages about Windows or Linux alone, where the cleanup model downloads by itself whatever a Mac does (lib.rs, after speech is ready). */
+const WINDOWS_LINUX_ROUTES = ["/windows", "/linux"];
+/** Whether the refusal of "the cleanup model waits to be chosen" applies to `path` while the copy says a new Mac `copy`. */
+const cleanupChoiceApplies = (path, copy) => copy === "downloads" || WINDOWS_LINUX_ROUTES.includes(path);
 
 /** The runs under `heading` on the page `doc`: the run right after that heading or FAQ question, and its FAQPage answer. */
 function listingRuns(doc, heading) {
@@ -1540,7 +1568,7 @@ test("every list of what goes online names the cleanup model download that follo
   const expected = `the website download downloads the speech model on first launch and the cleanup model after it`;
   const listing = [];
   const listed = new Set();
-  for (const [path, heading] of NETWORK_LISTINGS) {
+  for (const [path, heading, kind = "full"] of NETWORK_LISTINGS) {
     const runs = listingRuns(html(path), heading);
     assert.ok(runs.some(({ part }) => part === "body"), `${path} has no section "${heading}", where it lists what the website download sends`);
     for (const { part, texts } of runs) {
@@ -1561,6 +1589,11 @@ test("every list of what goes online names the cleanup model download that follo
           `${where} names the cleanup model download that follows the speech model without saying a Mac makes it by itself only natively on Apple Silicon (${expected})`,
         );
       }
+      if (kind === "hosts") {
+        for (const host of HOSTS_TO_ALLOW) assert.ok(run.includes(host), `${where} does not name ${host}, a host the apps reach`);
+        assert.doesNotMatch(run, /\bnowhere else\b/, `${where} says the model files come from one host alone`);
+        continue;
+      }
       // The app's own checks go online too: for a new app version (each
       // platform's updater) and, once a day, for newer models.
       assert.match(run, /\bcheck (?:with koegaki\.com )?for (?:a )?new app versions?\b/, `${where} lists what goes online without the check for a new app version`);
@@ -1579,7 +1612,7 @@ test("every list of what goes online names the cleanup model download that follo
       const lists = /the speech model download on first launch|On first launch, Koegaki downloads its speech model/.test(run);
       assert.ok(listed.has(run) || !lists, `${path} lists what goes online outside NETWORK_LISTINGS: "${run.slice(0, 120)}"`);
     }
-    if (SITE_COPY_FIRST_LAUNCH === "downloads") assert.deepEqual(cleanupChoiceProblems(path, runs), []);
+    if (cleanupChoiceApplies(path, SITE_COPY_FIRST_LAUNCH)) assert.deepEqual(cleanupChoiceProblems(path, runs), []);
   }
   assert.deepEqual(listing.sort(), [
     "/ body",
@@ -1588,10 +1621,17 @@ test("every list of what goes online names the cleanup model download that follo
     "/mac body",
     "/mac standalone",
     "/offline-dictation body",
+    "/offline-dictation body",
+    "/offline-dictation standalone",
     "/privacy body",
     "/windows body",
     "/windows standalone",
   ]);
+  // Once the copy says a new Mac asks first, the refusal still holds on the Windows and Linux pages (round 11, item 7).
+  const linuxOnly = runsOf("<main><h2>Updates</h2><p>The cleanup model downloads only when you choose it.</p></main>");
+  assert.ok(cleanupChoiceApplies("/linux", "asks") && cleanupChoiceApplies("/windows", "asks") && cleanupChoiceApplies("/mac", "downloads"));
+  assert.ok(!cleanupChoiceApplies("/mac", "asks"));
+  assert.equal(cleanupChoiceProblems("/linux", linuxOnly).length, 1, "the refusal passes a Linux page that says the cleanup model waits to be chosen");
   // The hold's own cases, so the store section's exception cannot spread: the true sentence passes only
   // in that section of the privacy page's body, and a second claim inside the section is refused.
   assert.equal(cleanupChoiceProblem("/privacy", "body", STORE_CLEANUP_SENTENCE, true), null);
@@ -1740,13 +1780,15 @@ test("the Mac, home and offline pages say the Mac's automatic downloads do not s
  * and Neural Engine units and no architecture check (FluidAudioTranscriber and
  * ManifestAsrModels in Koegaki, WhisperKit's RealWhisperEngine), so on an Intel
  * Mac, which has no Neural Engine, they run on the processor. The cleanup model
- * does not download by itself there (Koegaki spec 2026-10-11-cleanup-auto-download
- * rule 3, CleanupAutoDownload.decide), as the privacy page says. Apple Silicon
+ * does not download by itself there while cleanup is off (Koegaki spec
+ * 2026-10-11-cleanup-auto-download rule 3, CleanupAutoDownload.decide); a Clean
+ * setting kept from before reloads its model at launch with no architecture
+ * check (CleanupSwapController.startup, round 11, item 1). Apple Silicon
  * is the Mac the app is made, tested and supported for, which the Mac page's
  * requirement line names. Through 1.5.0 the export was arm64 only, which is
  * when the answer said the app does not run on an Intel Mac.
  */
-const MAC_INTEL_ANSWER = `Koegaki for Mac is made for Apple Silicon (M1 and later) on macOS 14 or later, where the speech model runs on the Neural Engine, and that is the only kind of Mac we test and support. The app is universal, so it also opens on an Intel Mac with macOS 14 or later. An Intel Mac has no Neural Engine, so there the speech model runs on the processor, and the cleanup model does not download by itself. The ${SITE.trialDays}-day free trial is the way to find out how it runs on yours.`;
+const MAC_INTEL_ANSWER = `Koegaki for Mac is made for Apple Silicon (M1 and later) on macOS 14 or later, where the speech model runs on the Neural Engine, and that is the only kind of Mac we test and support. The app is universal, so it also opens on an Intel Mac with macOS 14 or later. An Intel Mac has no Neural Engine, so there the speech model runs on the processor, and the cleanup model does not download by itself while cleanup is off. The ${SITE.trialDays}-day free trial is the way to find out how it runs on yours.`;
 
 test("the Intel answer says what the universal Mac app does on an Intel Mac, and no page says it does not run there", () => {
   const intel = LANDING_PAGES.find((p) => p.path === "/mac").faqs.find(({ q }) => /\bIntel\b/.test(q));
