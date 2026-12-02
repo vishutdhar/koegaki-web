@@ -20,8 +20,17 @@ export default function PrivacyPage() {
           <h1 className="mt-5 font-display text-4xl font-semibold tracking-[-0.02em]">
             Your voice never leaves your computer.
           </h1>
+          {/*
+            Each space that follows {SITE.name} in the JSX below is written as {" "}: the
+            compiler drops the leading space of a text that follows an
+            expression or an element when the text holds an entity such as
+            &apos; and a line break (a short text is enough: the line break
+            before the closing tag counts), and the page then showed
+            "Koegakiis built". The site tests read every page for words run
+            together.
+          */}
           <p className="mt-4 text-muted">
-            {SITE.name} is built so that privacy isn&apos;t a policy you have to trust. It&apos;s
+            {SITE.name}{" "}is built so that privacy isn&apos;t a policy you have to trust. It&apos;s
             how the app works.
           </p>
 
@@ -50,7 +59,7 @@ export default function PrivacyPage() {
               <p className="mt-2.5 text-sm leading-relaxed text-muted">
                 {ifLinux(
                   <>
-                    On first launch, {SITE.name} downloads its speech model so dictation can then
+                    On first launch, {SITE.name}{" "}downloads its speech model so dictation can then
                     run offline. Once that is done, the cleanup model downloads on its own (on a
                     Mac, only when the app runs natively on Apple Silicon), and cleanup stays off
                     until you turn it on. Dictation itself needs no internet connection at all.
@@ -63,7 +72,8 @@ export default function PrivacyPage() {
                     model is offered on the Home screen, and nothing downloads until you choose to update
                     it. A new speech model arrives only with an app update. When an update brings a new
                     version of the speech model you use, the updated app downloads it automatically in
-                    the background from our model mirror, a download of several hundred megabytes, and
+                    the background from our model mirror or, if that fails, from our releases on GitHub,
+                    a download of several hundred megabytes, and
                     you keep dictating on your current model until the new one is ready. That download
                     is a plain request for the model files, carries nothing about you or your
                     dictations, and uses only the internet connection you already have. That
@@ -81,7 +91,7 @@ export default function PrivacyPage() {
                     ever includes audio or transcripts.
                   </>,
                   <>
-                    On first launch, {SITE.name} downloads its speech model so dictation can then
+                    On first launch, {SITE.name}{" "}downloads its speech model so dictation can then
                     run offline. Once that is done, the cleanup model downloads on its own (on a
                     Mac, only when the app runs natively on Apple Silicon), and cleanup stays off
                     until you turn it on. Dictation itself needs no internet connection at all.
@@ -94,7 +104,8 @@ export default function PrivacyPage() {
                     model is offered on the Home screen, and nothing downloads until you choose to update
                     it. A new speech model arrives only with an app update. When an update brings a new
                     version of the speech model you use, the updated app downloads it automatically in
-                    the background from our model mirror, a download of several hundred megabytes, and
+                    the background from our model mirror or, if that fails, from our releases on GitHub,
+                    a download of several hundred megabytes, and
                     you keep dictating on your current model until the new one is ready. That download
                     is a plain request for the model files, carries nothing about you or your
                     dictations, and uses only the internet connection you already have. That
@@ -119,14 +130,17 @@ export default function PrivacyPage() {
                 The Mac App Store edition
               </h2>
               <p className="mt-2.5 text-sm leading-relaxed text-muted">
-                {SITE.name} from the Mac App Store keeps your audio and transcripts on your Mac in the same
-                way. What it sends over the network differs in three ways. You buy and restore it through
+                {SITE.name}{" "}from the Mac App Store keeps your audio and transcripts on your Mac in the same
+                way. What it sends over the network differs in four ways. You buy and restore it through
                 Apple, as an in-app purchase, so we never see your Apple Account or your payment details.
                 There is no license key, so the app makes no license check. Its updates come from the Mac App
                 Store, so it never checks koegaki.com for new versions and never downloads an app package.
-                What it does send is the request for the speech and cleanup model files from our model mirror,
-                and the daily question to koegaki.com about a newer model, each carrying nothing but the
-                request itself. It sends no audio, text, identifier, usage data or diagnostics, and its App
+                On a new Mac it also asks before its first model download: it shows the size of the speech
+                model and waits until you choose Download, and it downloads the cleanup model only when you
+                choose that too.
+                What it does send is the request for the speech and cleanup model files from our model mirror
+                or, if that fails, from our releases on GitHub, and the daily question to koegaki.com about
+                a newer model, each carrying nothing but the request itself. It sends no audio, text, identifier, usage data or diagnostics, and its App
                 Store privacy label reads Data Not Collected.
               </p>
             </section>

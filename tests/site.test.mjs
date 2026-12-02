@@ -205,12 +205,16 @@ test("the support page is the App Store listing's support URL: short, what the a
   assert.doesNotMatch(text, /[\u2013\u2014]/, "the support page uses a dash as punctuation");
 });
 
-test("the privacy page describes the Mac App Store edition: purchases through Apple, no license or update check, Data Not Collected", () => {
-  const doc = html("/privacy");
+/** The text of the privacy page's section on the Mac App Store edition, every paragraph under its heading. */
+function appStoreSection(doc) {
   const blocks = textBlocks(doc).body;
   const at = blocks.findIndex((b) => b.heading && b.text === "The Mac App Store edition");
   assert.ok(at >= 0, "the privacy page has no section for the Mac App Store edition");
-  const section = blocks.slice(at + 1, blocks.findIndex((b, i) => i > at && b.heading)).map((b) => b.text).join(" ");
+  return blocks.slice(at + 1, blocks.findIndex((b, i) => i > at && b.heading)).map((b) => b.text).join(" ");
+}
+
+test("the privacy page describes the Mac App Store edition: purchases through Apple, no license or update check, Data Not Collected", () => {
+  const section = appStoreSection(html("/privacy"));
   // What the store edition sends and what it never sends (Koegaki spec 2026-10-22-mac-app-store-edition,
   // section 18, the privacy label).
   for (const phrase of [
@@ -226,6 +230,247 @@ test("the privacy page describes the Mac App Store edition: purchases through Ap
     assert.ok(section.includes(phrase), `the App Store section does not say: ${phrase}`);
   }
   assert.doesNotMatch(section, /[\u2013\u2014]/, "the App Store section uses a dash as punctuation");
+});
+
+/** The App Store section's one sentence that the cleanup model downloads only when chosen, true of that edition alone. */
+const STORE_CLEANUP_BY_CHOICE = "it downloads the cleanup model only when you choose that too";
+
+/** The App Store section's sentence on the ask, reviewed against the app: it limits "only when" to the cleanup model, on a new Mac. */
+const STORE_ASK_SENTENCE = `On a new Mac it also asks before its first model download: it shows the size of the speech model and waits until you choose Download, and ${STORE_CLEANUP_BY_CHOICE}.`;
+
+/**
+ * Whether a sentence claims that nothing downloads without the person: "by
+ * itself", "on its own" or "automatically" beside a no, nothing, never, not or
+ * none; or "only when", "unless", "without your" or "unasked" with no limit
+ * to the cleanup model or the first download. Of the Mac App Store edition the
+ * claim is false (see the test below). It is a tripwire for the likely
+ * wordings, not a proof that no wording slips past.
+ */
+const claimsNoAutomaticDownload = (sentence) =>
+  (/\b(?:no|nothing|never|not|none)\b/i.test(sentence) && /\b(?:by itself|on its own|automatically)\b/i.test(sentence)) ||
+  (/\b(?:only when|unless|without your|unasked)\b/i.test(sentence) && !/\bcleanup model\b|\bfirst (?:model )?download\b/i.test(sentence));
+
+test("the privacy page says the Mac App Store edition asks before its first model download and downloads the cleanup model only when chosen", () => {
+  // The privacy page is the privacy policy URL of the Mac App Store listing, read beside the app. The
+  // edition (1.13.14, build 48) asks before it downloads: on a new install the first launch requests
+  // nothing from the model mirror by itself; Home's Get started row "Download the speech model" shows the
+  // speech model's size (633 MB for English) beside a Download button, and the download starts when it is
+  // pressed; on an install the question asked, the cleanup model downloads only when the person chooses
+  // it in Settings, never by itself (Koegaki spec 2026-11-23-first-launch-download-ask R1 and D5,
+  // FirstDownloadQuestion.swift and KoegakiMacApp.swift at Koegaki 5dfd375c, and the build's review
+  // notes). An install an earlier build ran in is not asked (FirstDownloadQuestion.atLaunch,
+  // earlierBuildRan), so the section says it of a new Mac, first. The paragraph above the section
+  // describes the website download, Windows and Linux, which, with the Mac download the site offers
+  // (1.13.11 today), download the speech model on first launch and the cleanup model on their own after
+  // it, so the section names this as a fourth difference (the test after this one holds that to the
+  // offered download). It does not say the edition downloads no model by itself: once the question is
+  // answered, a new speech model an app update brings downloads by itself, as the paragraph above says
+  // (the answer holds at every later launch, FirstDownloadQuestion.atLaunch, and every launch then
+  // prepares the speech model, downloading the set the update pins). Its model files come from the model
+  // mirror and, when that fails, from the GitHub release of the same manifest (ModelOrigins.forMirror;
+  // the review notes say the same), so the section names both, as the paragraph above does.
+  const section = appStoreSection(html("/privacy"));
+  for (const phrase of [
+    // The count is held as a phrase: a change that adds or drops a difference rewrites "four" here and on the page.
+    "What it sends over the network differs in four ways.",
+    STORE_ASK_SENTENCE,
+    "the request for the speech and cleanup model files from our model mirror or, if that fails, from our releases on GitHub",
+  ]) {
+    assert.ok(section.includes(phrase), `the App Store section does not say: ${phrase}`);
+  }
+  assert.ok(
+    renderedText(html("/privacy")).includes(
+      "the updated app downloads it automatically in the background from our model mirror or, if that fails, from our releases on GitHub, a download of several hundred megabytes",
+    ),
+    "the network paragraph does not name the second model origin, which every shipped build has (Mac 1.13.11, Windows and Linux 1.15.5)",
+  );
+  for (const sentence of sentencesOf(section)) {
+    if (sentence === STORE_ASK_SENTENCE) continue;
+    assert.ok(
+      !claimsNoAutomaticDownload(sentence),
+      `the App Store section says the edition downloads nothing by itself, but a new speech model an app update brings does: "${sentence}"`,
+    );
+  }
+  // The refusal's own cases: the forms it catches, and the paragraph above's own words, which it passes.
+  for (const claim of [
+    "It downloads no model by itself.",
+    "It never downloads a model by itself.",
+    "No model downloads on its own.",
+    "Nothing downloads automatically.",
+    "It downloads models only when you ask.",
+    "It downloads nothing without your say.",
+    "No model ever downloads unasked.",
+  ]) {
+    assert.ok(claimsNoAutomaticDownload(claim), `the refusal passes "${claim}"`);
+  }
+  for (const fine of [
+    PRIVACY_CLEANUP,
+    "When an update brings a new version of the speech model you use, the updated app downloads it automatically in the background from our model mirror or, if that fails, from our releases on GitHub.",
+    "The cleanup model downloads only when you choose it.",
+  ]) {
+    assert.ok(!claimsNoAutomaticDownload(fine), `the refusal refuses "${fine}"`);
+  }
+});
+
+/** The first Mac release that asks before its first model download, in both editions (Koegaki a2d5ee9c, #399). */
+const MAC_ASKS_FROM = "1.13.14";
+
+/** The Mac version a download link offers, read as the test of served versions reads SITE.downloadUrl. */
+const offeredMacVersion = (downloadUrl) => downloadUrl?.match(/\/Koegaki-(\d+(?:\.\d+)*)\.dmg$/)?.[1];
+
+/**
+ * What the privacy page `doc` says that the Mac download the site offers,
+ * `downloadUrl`, makes false once it is MAC_ASKS_FROM or later. The general
+ * paragraph's first launch download stops being true of a new Mac, since the
+ * website download asks too, and the ask stops being a difference of the Mac
+ * App Store edition. A canary release does not count: the appcast offers it
+ * to the Macs that opted in, and a new Mac still gets the offered download.
+ * Each problem says what to rewrite.
+ */
+function firstDownloadCopyProblems(downloadUrl, doc) {
+  const offered = offeredMacVersion(downloadUrl);
+  if (!offered) return [`no Mac version in the download link ${downloadUrl}, so the first launch words cannot be held to it`];
+  if (compareVersions(offered, MAC_ASKS_FROM) < 0) return [];
+  const problems = [];
+  const general = `On first launch, ${SITE.name} downloads its speech model`;
+  if (renderedText(doc).includes(general)) {
+    problems.push(
+      `the Mac download the site offers, ${offered}, asks before its first model download, but the privacy page still says "${general}": rewrite that paragraph so a new Mac asks first, and the tests that pin it`,
+    );
+  }
+  if (appStoreSection(doc).includes("asks before its first model download")) {
+    problems.push(
+      `the Mac download the site offers, ${offered}, asks before its first model download as the App Store edition does, but the Mac App Store section still counts the ask as a difference: take it out of the section and lower its count ("differs in four ways")`,
+    );
+  }
+  return problems;
+}
+
+test("the privacy page's first launch words hold for the Mac download the site offers", () => {
+  // Mac 1.13.14 asks before its first model download in the website download too: the question does not
+  // read the edition (FirstDownloadQuestion.swift at Koegaki a2d5ee9c, which added it; mac-v1.13.13 does
+  // not hold it). While the Mac download the site offers (SITE.downloadUrl) is before it, the general
+  // paragraph's first launch download and the App Store section's fourth difference are both true; once
+  // the site offers 1.13.14 or later neither is, and this fails, saying what to rewrite. It reads
+  // SITE.downloadUrl as this test process sees it, so a NEXT_PUBLIC_DOWNLOAD_URL set only in the host's
+  // build settings, where no test runs, does not reach it. On Dec 2 2026 the live home page offered
+  // Koegaki-1.13.11.dmg, the same as the fallback in lib/site.ts.
+  assert.deepEqual(firstDownloadCopyProblems(SITE.downloadUrl, html("/privacy")), []);
+  // The guard's own cases, on links and a page made for them, so its failing side runs every time.
+  const linkOf = (version) => `${GITHUB_DOWNLOAD}/v${version}/Koegaki-${version}.dmg`;
+  const page = (general, store) => `<main><p>${general}</p><h2>The Mac App Store edition</h2><p>${store}</p><h2>This website</h2></main>`;
+  const today = page(`On first launch, ${SITE.name} downloads its speech model.`, "On a new Mac it also asks before its first model download.");
+  assert.equal(offeredMacVersion(linkOf("1.13.11")), "1.13.11");
+  // A canary 1.13.14 record beside an offered 1.13.13: the guard reads the offered link, never a record.
+  assert.deepEqual(firstDownloadCopyProblems(linkOf("1.13.13"), today), []);
+  assert.equal(firstDownloadCopyProblems(linkOf(MAC_ASKS_FROM), today).length, 2);
+  assert.equal(firstDownloadCopyProblems(linkOf("1.14.0"), today).length, 2);
+  assert.deepEqual(firstDownloadCopyProblems(linkOf(MAC_ASKS_FROM), page("On a new Mac it asks first.", "It differs in three ways.")), []);
+  assert.equal(firstDownloadCopyProblems("https://example.com/Koegaki.dmg", today).length, 1);
+});
+
+/**
+ * A page's text as a browser lays it out, for the check of spacing below: no
+ * scripts or styles; a comment, React's text separator (<!-- -->) among them,
+ * is nothing; an inline tag is nothing; every other tag ends a run of text and
+ * reads as a space; the entities React writes are decoded. pageText and
+ * textBlocks read every tag as a space, the separator too, so to them a
+ * sentence whose words the compiler ran together still reads as spaced.
+ */
+function renderedText(doc) {
+  return decodeEntities(
+    doc
+      .replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, " ")
+      .replace(/<!--[\s\S]*?-->/g, "")
+      .replace(new RegExp(String.raw`</?${INLINE_TAG}\b[^>]*>`, "gi"), "")
+      .replace(/<[^>]+>/g, " "),
+  ).replace(/\s+/g, " ");
+}
+
+/** The inline tags renderedText reads as nothing. */
+const INLINE_TAG = "(?:a|abbr|b|code|em|i|kbd|mark|small|span|strong|sub|sup)";
+/**
+ * A letter or digit, one or more start tags of inline elements or one or more
+ * end tags, and a letter or digit: a text that touches an element's own tag,
+ * in markup without comments. An end tag followed by a start tag is two
+ * elements side by side, and is not matched.
+ */
+const INLINE_GLUE = new RegExp(String.raw`[^<>]{0,40}[\p{L}\p{N}](?:(?:<${INLINE_TAG}\b[^>]*>)+|(?:</${INLINE_TAG}>)+)[\p{L}\p{N}][^<>]{0,40}`, "gu");
+/** The app name followed directly by a letter, in rendered text. */
+const NAME_RUN_ON = new RegExp(String.raw`.{0,40}${SITE.name}(?=\p{L}).{0,40}`, "gu");
+/** A letter or digit, React's text separator, and a letter or digit: two strings joined with no space. */
+const SEPARATOR_GLUE = /[^<>]{0,40}[\p{L}\p{N}]<!-- -->[\p{L}\p{N}][^<>]{0,40}/gu;
+/**
+ * A letter or digit, the separator, and an opening bracket or a curly opening
+ * quote. A straight quote is not read: after a word it marks a possessive
+ * ("Koegaki's") or closes a quotation, both right with no space.
+ */
+const SEPARATOR_BRACKET = /[^<>]{0,40}[\p{L}\p{N}]<!-- -->[(\[{“‘][^<>]{0,40}/gu;
+
+/**
+ * What runs words together in `markup` (a prerendered page, or a plain text)
+ * as a browser lays it out, each problem as its rule and the text around it:
+ * the app name followed directly by a letter in rendered text; a letter or
+ * digit meeting another, or an opening bracket or curly quote, at a separator;
+ * and a letter or digit of a text touching an inline element's own start or
+ * end tag with one on the other side. Scripts and styles are not read.
+ */
+function spacingProblems(markup) {
+  const flowing = markup.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, " ");
+  const found = (rule, matches) => [...matches].map((m) => ({ rule, text: m[0] }));
+  return [
+    ...found("the app name runs into the next word", renderedText(flowing).matchAll(NAME_RUN_ON)),
+    ...found("two words meet with no space", flowing.matchAll(SEPARATOR_GLUE)),
+    ...found("a word meets an opening bracket or quote with no space", flowing.matchAll(SEPARATOR_BRACKET)),
+    ...found("a word meets an inline element with no space", flowing.replace(/<!--[\s\S]*?-->/g, "").matchAll(INLINE_GLUE)),
+  ];
+}
+
+test("no page runs the app name into the next word, and no two words or numbers meet where React joins two strings", () => {
+  // The Next.js compiler drops the space at the start of a JSX text that follows an expression or an
+  // element when the text holds a character entity such as &apos; and a line break; a short text is
+  // enough, since the line break before the closing tag counts. The privacy page's `{SITE.name} is built
+  // so that privacy isn&apos;t ...` compiled to the strings "Koegaki" and "is built ...", which React
+  // writes with a separator comment and no space between them, and browsers showed "Koegakiis built" and
+  // "Koegakidownloads its speech model" (found on Dec 1 2026, by a first walk of the Mac App Store build
+  // beside its privacy policy URL); the home page's pricing showed "free for 30days" the same way. Every
+  // prerendered page is read as a browser lays it out (spacingProblems): the app name is never followed
+  // directly by a letter, and no letter or digit meets another, or an opening bracket or curly quote, at
+  // a separator. A number joined on purpose meets punctuation there ("30-day", "$30"), never a letter or
+  // digit. Nor does a letter or digit of a text touch an inline element's own start or end tag with one
+  // on the other side ("the<a>link</a>", "<strong>30</strong>days"). Two inline elements side by side (a
+  // nav's links, keycaps, the spans of a flex row: "Ctrl</kbd><kbd>Alt") meet end tag to start tag and
+  // are laid out apart by their CSS, so that boundary is not read.
+  const pages = filesUnder(BUILT).filter((file) => file.endsWith(".html")).sort();
+  assert.ok(pages.length >= ROUTES.length, `only ${pages.length} prerendered pages found`);
+  const problems = [];
+  for (const file of pages) {
+    for (const { rule, text } of spacingProblems(readUnder(BUILT, file).toString("utf8"))) problems.push(`${file}: ${rule}: "${text}"`);
+  }
+  for (const path of ROUTES) {
+    for (const standalone of textBlocks(html(path)).standalone) {
+      for (const { rule, text } of spacingProblems(standalone)) problems.push(`${path} meta or JSON-LD: ${rule}: "${text}"`);
+    }
+  }
+  assert.deepEqual(problems, []);
+  // The check's own cases, so each rule's failing side runs every time: each case is flagged by the rules
+  // named beside it and no other, and the joins that are right in a browser pass.
+  for (const [markup, rules] of [
+    ["Koegaki<!-- -->is built", ["the app name runs into the next word", "two words meet with no space"]],
+    ["Koegakiis built", ["the app name runs into the next word"]],
+    ["30<!-- -->days", ["two words meet with no space"]],
+    ["Koegaki<!-- -->(it&#x27;s here)", ["a word meets an opening bracket or quote with no space"]],
+    ["Koegaki<!-- -->“Local”", ["a word meets an opening bracket or quote with no space"]],
+    ['the<a href="x">link</a>', ["a word meets an inline element with no space"]],
+    ["<strong>30</strong>days", ["a word meets an inline element with no space"]],
+    ["$<!-- -->30", []],
+    ["30<!-- -->-day", []],
+    ["Ctrl</kbd><kbd>Alt", []],
+    ["Koegaki<!-- -->&#x27;s", []],
+    ["Koegaki<!-- --> <!-- -->is built", []],
+  ]) {
+    assert.deepEqual(spacingProblems(markup).map((p) => p.rule), rules, `spacingProblems(${JSON.stringify(markup)})`);
+  }
 });
 
 test("every page carries og:site_name, og:locale en_US and the robots directives", () => {
@@ -962,7 +1207,12 @@ test("every sentence that names a costly connection is a reviewed one, on exactl
  * list of what goes online names it beside the speech model download, says
  * right after the wait that it waits the same way, in the page's text and in
  * its JSON-LD, and no page says it downloads only when chosen or only once
- * turned on. The privacy page says it in its own words: the cleanup model
+ * turned on, in either word order. The one exception is one sentence of the
+ * privacy page's section on the Mac App Store edition, STORE_CLEANUP_BY_CHOICE,
+ * where it is true: on an install its first launch asked, that edition
+ * downloads the cleanup model only when the person chooses it (Koegaki spec
+ * 2026-11-23-first-launch-download-ask D5; see the test of that section); any
+ * other such words are refused there too. The privacy page says it in its own words: the cleanup model
  * downloads on its own after the speech model, on a Mac only when the app runs
  * natively on Apple Silicon (rule 3: an Intel Mac, or the app under Rosetta,
  * downloads nothing by itself), and its wait sentence names the cleanup model
@@ -985,16 +1235,48 @@ const CLEANUP_WAIT = "The cleanup model download waits the same way.";
 const PRIVACY_CLEANUP =
   "Once that is done, the cleanup model downloads on its own (on a Mac, only when the app runs natively on Apple Silicon), and cleanup stays off until you turn it on.";
 
+/**
+ * Whether a run of `path` (its `part`, body or standalone) says the cleanup
+ * model waits to be chosen, in either word order: a problem to report, or
+ * null. `afterStoreHeading` says whether the run follows the heading "The Mac
+ * App Store edition". Only there, in the privacy page's body, is
+ * STORE_CLEANUP_BY_CHOICE taken out first, once; any other such words, there
+ * or anywhere, are refused.
+ */
+function cleanupChoiceProblem(path, part, run, afterStoreHeading) {
+  const storeSection = path === "/privacy" && part === "body" && afterStoreHeading;
+  const held = storeSection ? run.replace(STORE_CLEANUP_BY_CHOICE, "") : run;
+  return /cleanup model downloads? only when you choose|downloads? the cleanup model only when you choose|cleanup model you turned on/i.test(held)
+    ? `${path} ${part} says the cleanup model waits to be chosen: "${run.slice(0, 200)}"`
+    : null;
+}
+
+/**
+ * Every run of `runs` (runsOf of a page of `path`) that says the cleanup model
+ * waits to be chosen. A heading is a run of its own, and the paragraphs under
+ * it run on into one run until the next heading or table cell, so the Mac App
+ * Store section is exactly one run: the one right after its heading. The next
+ * heading ends it.
+ */
+function cleanupChoiceProblems(path, runs) {
+  const problems = [];
+  let afterStoreHeading = false;
+  for (const { part, texts } of runs) {
+    const run = texts.join(" ");
+    const problem = cleanupChoiceProblem(path, part, run, afterStoreHeading);
+    if (problem) problems.push(problem);
+    afterStoreHeading = part === "body" && run === "The Mac App Store edition";
+  }
+  return problems;
+}
+
 test("every list of what goes online names the cleanup model download that follows the speech model, and its wait", () => {
   const listing = [];
   for (const path of ROUTES) {
-    for (const { part, texts } of runsOf(html(path))) {
+    const runs = runsOf(html(path));
+    assert.deepEqual(cleanupChoiceProblems(path, runs), []);
+    for (const { part, texts } of runs) {
       const run = texts.join(" ");
-      assert.doesNotMatch(
-        run,
-        /cleanup model downloads? only when you choose|cleanup model you turned on/i,
-        `${path} ${part} says the cleanup model waits to be chosen`,
-      );
       if (!/the speech model download on first launch|On first launch, Koegaki downloads its speech model/.test(run)) continue;
       listing.push(`${path} ${part}`);
       const sentences = texts.flatMap(sentencesOf);
@@ -1030,6 +1312,58 @@ test("every list of what goes online names the cleanup model download that follo
     "/windows body",
     "/windows standalone",
   ]);
+  // The hold's own cases, so the store section's exception cannot spread: the true sentence passes only
+  // in that section of the privacy page's body, and a second claim inside the section is refused.
+  assert.equal(cleanupChoiceProblem("/privacy", "body", STORE_ASK_SENTENCE, true), null);
+  for (const [path, part, run, afterStoreHeading, where] of [
+    ["/privacy", "body", STORE_ASK_SENTENCE, false, "outside the store section"],
+    ["/mac", "body", STORE_ASK_SENTENCE, true, "on another page"],
+    ["/privacy", "standalone", STORE_ASK_SENTENCE, true, "in the privacy page's meta or JSON-LD"],
+    ["/privacy", "body", `${STORE_ASK_SENTENCE} The cleanup model downloads only when you choose it.`, true, "as a second claim in the store section"],
+    ["/privacy", "body", `${STORE_ASK_SENTENCE} And ${STORE_CLEANUP_BY_CHOICE}.`, true, "said twice in the store section"],
+    ["/privacy", "body", `${STORE_ASK_SENTENCE} Clean uses the cleanup model you turned on.`, true, "beside the turned on wording in the store section"],
+  ]) {
+    assert.ok(cleanupChoiceProblem(path, part, run, afterStoreHeading), `the hold lets the cleanup model wait to be chosen ${where}`);
+  }
+  // The walk's own cases, on a page made with the privacy page's structure: the exception reaches the one
+  // run right after the store heading, all of that section's paragraphs, and no run above or below it; it
+  // opens only under that heading's exact words, never at the start of a page, and only on the privacy page.
+  const page = ({ lead = "", above = "Dictation needs no network.", heading = "The Mac App Store edition", store = "It asks first.", second = "", below = "We count visits." }) =>
+    runsOf(
+      `<main>${lead ? `<p>${lead}</p>` : ""}<h2>When it uses the network</h2><p>${above}</p><h2>${heading}</h2><p>${store}</p>` +
+        `${second ? `<p>${second}</p>` : ""}<h2>This website</h2><p>${below}</p></main>`,
+    );
+  assert.deepEqual(cleanupChoiceProblems("/privacy", page({ store: STORE_ASK_SENTENCE })), []);
+  assert.deepEqual(
+    cleanupChoiceProblems("/privacy", page({ second: STORE_ASK_SENTENCE })),
+    [],
+    "the walk refuses the true sentence in the store section's second paragraph, which is part of the same run",
+  );
+  for (const [where, made] of [
+    ["in the paragraph above the store heading", { above: STORE_ASK_SENTENCE }],
+    ["in the section after the store section", { below: STORE_ASK_SENTENCE }],
+    ["in a paragraph before any heading", { lead: STORE_ASK_SENTENCE }],
+    ['under the heading "The Mac App Store edition and updates"', { heading: "The Mac App Store edition and updates", store: STORE_ASK_SENTENCE }],
+    ['under the heading "About The Mac App Store edition"', { heading: "About The Mac App Store edition", store: STORE_ASK_SENTENCE }],
+    ['under the heading "the mac app store edition"', { heading: "the mac app store edition", store: STORE_ASK_SENTENCE }],
+  ]) {
+    assert.equal(cleanupChoiceProblems("/privacy", page(made)).length, 1, `the walk lets the cleanup model wait to be chosen ${where}`);
+  }
+  assert.equal(
+    cleanupChoiceProblems("/mac", page({ store: STORE_ASK_SENTENCE })).length,
+    1,
+    "the walk lets the cleanup model wait to be chosen under the store heading on another page",
+  );
+  // Runs given directly, in an order runsOf never gives (its standalone runs come after every body run), so
+  // the walk's own part checks are held: a standalone text equal to the heading opens no section, and a
+  // standalone run right after the heading gets no exception.
+  const heading = { part: "body", texts: ["The Mac App Store edition"] };
+  for (const [where, runs] of [
+    ["after a standalone text equal to the store heading", [{ part: "standalone", texts: ["The Mac App Store edition"] }, { part: "body", texts: [STORE_ASK_SENTENCE] }]],
+    ["in a standalone run right after the store heading", [heading, { part: "standalone", texts: [STORE_ASK_SENTENCE] }]],
+  ]) {
+    assert.equal(cleanupChoiceProblems("/privacy", runs).length, 1, `the walk lets the cleanup model wait to be chosen ${where}`);
+  }
 });
 
 /**

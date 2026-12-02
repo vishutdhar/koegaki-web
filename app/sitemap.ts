@@ -10,8 +10,8 @@ import { COMPARISONS } from "@/lib/compare";
  * Once Linux ships, every page's copy changed that day, so each date is at
  * least LINUX_COPY_DATE (lastModified in lib/site.ts).
  */
-const HOME_LAST_MODIFIED = "2026-10-22";
-const PRIVACY_LAST_MODIFIED = "2026-10-29";
+const HOME_LAST_MODIFIED = "2026-12-02";
+const PRIVACY_LAST_MODIFIED = "2026-12-02";
 const SUPPORT_LAST_MODIFIED = "2026-10-29";
 
 export default function sitemap(): MetadataRoute.Sitemap {
