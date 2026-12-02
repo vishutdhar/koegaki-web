@@ -48,60 +48,55 @@ export const PLACES_TO_REWRITE = Object.freeze([
 const DOES = { downloads: "downloads its speech model on first launch", asks: "asks before its first model download" };
 
 /**
- * The Mac disk images the rendered download anchors of `home` offer: every <a>
- * whose own href, read as a URL, has a path ending in .dmg. Only an anchor's
- * href is read (a data attribute is not a link), and the path is read without
- * its query, so a query string cannot hide a link. Each link is given with the
- * version its file name names.
+ * The Mac download buttons of `home`: every <a> carrying the class os-mac,
+ * which DownloadCta (components/download-cta.tsx) gives the Mac button and CSS
+ * shows on a Mac. Spans carry the class too, so only anchors are read. Each
+ * button is given with its complete link (query and fragment included, as a
+ * browser follows it) and the version its file name names, which is undefined
+ * when the link is not a Koegaki disk image. A link elsewhere on the page, a
+ * disk image or not, is not a Mac download button and is not read.
  */
-export function offeredMacLinks(home) {
-  const links = new Map();
-  const problems = [];
+export function macDownloadButtons(home) {
+  const buttons = [];
   for (const [tag] of home.matchAll(/<a\b[^>]*>/gi)) {
-    const href = tag.match(/\shref="([^"]*)"/i)?.[1];
-    if (href === undefined) continue;
+    const classes = tag.match(/\sclass="([^"]*)"/i)?.[1] ?? "";
+    if (!classes.split(/\s+/).includes("os-mac")) continue;
+    const href = (tag.match(/\shref="([^"]*)"/i)?.[1] ?? "").replace(/&amp;/g, "&");
     let url;
     try {
-      url = new URL(href.replace(/&amp;/g, "&"), "https://koegaki.com/");
+      url = new URL(href, "https://koegaki.com/");
     } catch {
-      continue;
+      url = undefined;
     }
-    if (!url.pathname.toLowerCase().endsWith(".dmg")) continue;
-    const version = url.pathname.match(/\/Koegaki-(\d+\.\d+\.\d+)\.dmg$/)?.[1];
-    if (version) links.set(`${url.origin}${url.pathname}`, version);
-    else problems.push(`the home page links a disk image whose name gives no version: ${href}`);
+    buttons.push({ tag, url: url?.href ?? href, version: url?.pathname.match(/\/Koegaki-(\d+\.\d+\.\d+)\.dmg$/)?.[1] });
   }
-  return { links: [...links].map(([url, version]) => ({ url, version })), problems };
+  return buttons;
 }
 
 /**
  * What is wrong with the build whose home page is `home`: `readRecord(version)`
  * gives the parsed releases/<version>.json or undefined, `facts` is the parsed
  * first launch facts file, and `copy` is what the site's copy was written for.
- * Every problem says what to do.
+ * Every Mac download button must link the one disk image the release record
+ * names, link for link. Every problem says what to do.
  */
 export function firstLaunchRecordProblems(home, readRecord, facts, copy = SITE_COPY_FIRST_LAUNCH) {
-  const { links, problems } = offeredMacLinks(home);
-  if (problems.length) return problems;
-  if (links.length !== 1) {
-    return [`the home page offers ${links.length} Mac disk images (${links.map(({ url }) => url).join(", ") || "none"}), so the check cannot tell which one a new Mac gets`];
-  }
-  const [{ url, version }] = links;
+  const buttons = macDownloadButtons(home);
+  if (buttons.length === 0) return ["the home page has no Mac download button (an <a> with the class os-mac), so the check cannot tell what a new Mac gets"];
+  const broken = buttons.filter(({ version }) => !version);
+  if (broken.length) return broken.map(({ tag, url }) => `the Mac download button ${tag} links ${url}, which is not a Koegaki disk image`);
+  const links = [...new Set(buttons.map(({ url }) => url))];
+  if (links.length !== 1) return [`the home page's Mac download buttons link ${links.length} different disk images (${links.join(", ")}): every one must link the same`];
+  const [{ url, version }] = buttons;
   const record = readRecord(version);
   if (!record) return [`releases/${version}.json is missing: the Mac download the site offers, ${url}, has no release record`];
+  if (record.version !== version) return [`releases/${version}.json names version ${JSON.stringify(record.version)}, not ${version}, the version the Mac download the site offers names (${url})`];
   const recorded = record.artifacts?.dmg?.url;
-  let named;
-  try {
-    named = new URL(recorded);
-  } catch {
-    return [`releases/${version}.json names no disk image, but the site offers one: ${url}`];
-  }
-  if (record.version !== version || `${named.origin}${named.pathname}` !== url) {
-    return [`the Mac download the site offers, ${url}, is not the disk image releases/${version}.json names, ${recorded}`];
-  }
+  if (typeof recorded !== "string") return [`releases/${version}.json names no disk image, but the site offers one: ${url}`];
+  if (recorded !== url) return [`the Mac download the site offers, ${url}, is not the disk image releases/${version}.json names, ${recorded}`];
   if (!Object.hasOwn(facts, version)) {
     return [
-      `${FACTS_FILE} has no line for ${version}: add "${version}": "downloads" or "asks". To tell which, check whether the tag mac-v${version} of the Koegaki repository holds Sources/KoegakiMacKit/FirstDownloadQuestion.swift (the question that asks first): absent, "downloads"; present, "asks"`,
+      `${FACTS_FILE} has no line for ${version}: add "${version}": "downloads" or "asks", what ${version} does on a new Mac. To tell which, install that build on a Mac with no Koegaki model and see whether it downloads at once or asks first. A hint, not proof: a build that can ask holds Sources/KoegakiMacKit/FirstDownloadQuestion.swift at its tag, mac-v${version}`,
     ];
   }
   const fact = facts[version];
@@ -128,7 +123,7 @@ export function checkFirstLaunchRecord(buildDir, releasesDir, factsFile, copy = 
   const home = readFileSync(homeFile, "utf8");
   const problems = firstLaunchRecordProblems(home, readRecord, JSON.parse(readFileSync(factsFile, "utf8")), copy);
   if (problems.length) throw new Error(problems.join("\n  "));
-  const [{ version }] = offeredMacLinks(home).links;
+  const [{ version }] = macDownloadButtons(home);
   return `the Mac download the site offers, ${version}, ${DOES[copy]}, as the site's copy says`;
 }
 
