@@ -286,23 +286,21 @@ test("the repository passes the check: nothing under public/downloads, and the r
   assert.equal(checkReleaseDownloads(publicDir), `the GitHub release record releases/${version}.json checked, and public/downloads is absent`);
 });
 
-test("Vercel runs the release check before the build and the first launch check after it, and vercel.json holds no redirect, rewrite or route", () => {
-  const vercel = JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url), "utf8"));
-  // The release check reads the repository, so it runs before the build; the first launch check reads what the
-  // build rendered, the home page's Mac download, so it runs after it (scripts/check-first-launch-record.mjs).
-  // The order is held, not the spelling of each step.
-  const steps = vercel.buildCommand?.split("&&").map((step) => step.trim()) ?? [];
-  const at = (pattern) => steps.findIndex((step) => pattern.test(step));
-  const release = at(/\bscripts\/check-release-downloads\.mjs\b/);
-  const build = at(/^(?:npx )?next build\b|^npm run build\b/);
-  const firstLaunch = at(/\bscripts\/check-first-launch-record\.mjs\b/);
-  assert.ok(release >= 0, `vercel.json's build command does not run scripts/check-release-downloads.mjs: ${JSON.stringify(steps)}`);
-  assert.ok(build >= 0, `vercel.json's build command does not build the site: ${JSON.stringify(steps)}`);
-  assert.ok(firstLaunch >= 0, `vercel.json's build command does not run scripts/check-first-launch-record.mjs: ${JSON.stringify(steps)}`);
-  assert.ok(release < build, `vercel.json's build command builds before it checks the release downloads: ${JSON.stringify(steps)}`);
-  assert.ok(build < firstLaunch, `vercel.json's build command checks the first launch record before the build it reads: ${JSON.stringify(steps)}`);
+test("the production build is one script that checks the release downloads, builds and checks the first launch record, which Vercel and npm test both run, and vercel.json holds no redirect, rewrite or route", () => {
+  // The release check reads the repository, so it runs before next build; the first launch check reads what the
+  // build rendered, the home page's Mac download, so it runs after it (scripts/check-first-launch-record.mjs). The
+  // three are one command, the build script, so a production build cannot skip either check, and Vercel and npm
+  // test run that one command (round 9, item 6). Its spelling is held exactly: a step that only parsed a script, or
+  // ran in another order, would pass a looser rule.
   const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
-  assert.match(pkg.scripts.test, /next build && node scripts\/check-first-launch-record\.mjs && /, "npm test does not run the first launch check right after its build");
+  assert.equal(
+    pkg.scripts.build,
+    "node scripts/check-release-downloads.mjs && next build && node scripts/check-first-launch-record.mjs",
+    "package.json's build script is not the release check, next build and the first launch check, in that order",
+  );
+  const vercel = JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url), "utf8"));
+  assert.equal(vercel.buildCommand, "npm run build", "vercel.json does not run the build script");
+  assert.match(pkg.scripts.test, / && npm run build && /, "npm test does not build the site with the build script");
   // The archive redirects live in next.config.ts alone, one mechanism, where
   // the build writes them to the routes manifest the site tests read.
   for (const key of ["rewrites", "redirects", "routes", "headers", "cleanUrls", "trailingSlash"]) assert.equal(vercel[key], undefined, `vercel.json sets ${key}`);

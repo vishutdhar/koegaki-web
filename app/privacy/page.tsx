@@ -73,23 +73,23 @@ export default function PrivacyPage() {
                     Dictation itself needs no internet connection at all. Every model file comes from our
                     model mirror or, if that fails, from our releases on GitHub, except the Multilingual
                     speech model on Windows and Linux, which comes from the releases of the open source
-                    sherpa-onnx project on GitHub. A model download is a plain request for the model files
-                    and carries nothing about you or your dictations. Each app also fetches the model index
-                    from koegaki.com at launch and every 24 hours while it runs. It can offer an update to
-                    a cleanup model you have installed, and that update downloads only when you choose it.
-                    When an app update brings a new version of the speech model you use, the app downloads
-                    it by itself. None of this ever includes audio or transcripts.
+                    sherpa-onnx project on GitHub. Each app also fetches the model index from koegaki.com at
+                    launch and every 24 hours while it runs. It can offer an update to a cleanup model you
+                    have installed, and that update downloads only when you choose it. When an app update
+                    brings a new version of the speech model you use, the app downloads it by itself. These
+                    requests hold no identifier, audio or text. Like any web request, the server each one
+                    reaches sees your IP address.
                   </>,
                   <>
                     Dictation itself needs no internet connection at all. Every model file comes from our
                     model mirror or, if that fails, from our releases on GitHub, except the Multilingual
                     speech model on Windows, which comes from the releases of the open source sherpa-onnx
-                    project on GitHub. A model download is a plain request for the model files and carries
-                    nothing about you or your dictations. Each app also fetches the model index from
-                    koegaki.com at launch and every 24 hours while it runs. It can offer an update to a
-                    cleanup model you have installed, and that update downloads only when you choose it.
-                    When an app update brings a new version of the speech model you use, the app downloads
-                    it by itself. None of this ever includes audio or transcripts.
+                    project on GitHub. Each app also fetches the model index from koegaki.com at launch and
+                    every 24 hours while it runs. It can offer an update to a cleanup model you have
+                    installed, and that update downloads only when you choose it. When an app update brings
+                    a new version of the speech model you use, the app downloads it by itself. These requests
+                    hold no identifier, audio or text. Like any web request, the server each one reaches
+                    sees your IP address.
                   </>,
                 )}
               </p>
@@ -104,9 +104,9 @@ export default function PrivacyPage() {
                   <>
                     {SITE.name}{" "}from koegaki.com, for Mac, Windows and Linux, uses the network for a few
                     more things. On first launch, {SITE.name}{" "}downloads its speech model so dictation can
-                    then run offline. Once that is done, the cleanup model downloads on its own when your
-                    computer has the power, connection and disk space for it (on a Mac, only when the app
-                    runs natively on Apple Silicon), and cleanup stays off until you turn it on. The app
+                    then run offline. Once the speech model is ready, the cleanup model can
+                    download on its own (on a Mac, only when the app runs natively on Apple Silicon), and
+                    cleanup stays off until you turn it on. The app
                     verifies your license key with our licensing provider, Lemon Squeezy: at activation it
                     sends the key and your computer&apos;s name, and while a key is stored it checks the key
                     again, with the ID that activation was given, at launch and every 24 hours while the app
@@ -116,9 +116,9 @@ export default function PrivacyPage() {
                   <>
                     {SITE.name}{" "}from koegaki.com, for Mac and Windows, uses the network for a few more
                     things. On first launch, {SITE.name}{" "}downloads its speech model so dictation can then
-                    run offline. Once that is done, the cleanup model downloads on its own when your
-                    computer has the power, connection and disk space for it (on a Mac, only when the app
-                    runs natively on Apple Silicon), and cleanup stays off until you turn it on. The app
+                    run offline. Once the speech model is ready, the cleanup model can
+                    download on its own (on a Mac, only when the app runs natively on Apple Silicon), and
+                    cleanup stays off until you turn it on. The app
                     verifies your license key with our licensing provider, Lemon Squeezy: at activation it
                     sends the key and your computer&apos;s name, and while a key is stored it checks the key
                     again, with the ID that activation was given, at launch and every 24 hours while the app
@@ -140,9 +140,10 @@ export default function PrivacyPage() {
                 price and whether you have bought it, the app asks Apple through the App Store. There is
                 no license key, so the app makes no license check. Its updates come from the Mac App
                 Store, so it never checks koegaki.com for new versions and never downloads an app package.
-                On a new install it requests no speech model file until you choose Download on the Home
-                screen or pick a speech model in Settings, and it downloads the cleanup model only when
-                you choose it in Settings. Beyond the requests this page names, the app sends nothing: no
+                A new install asks before its first speech model download: it shows the size, and while
+                the question waits, it requests no speech model file until you choose Download on the Home
+                screen or pick a speech model in Settings. On an install that was asked, the cleanup model
+                downloads only when you choose it in Settings. Beyond the requests this page names, the app sends nothing: no
                 audio, text, identifier, usage data or diagnostics. Its App Store privacy label reads Data
                 Not Collected.
               </p>

@@ -4,10 +4,10 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "node scripts/check-release-downloads.mjs && next build && node scripts/check-first-launch-record.mjs",
     "start": "next start",
     "lint": "eslint",
-    "test": "node tests/build-linux-fixture.mjs && node tests/build-gate-off-fixture.mjs && next build && node scripts/check-first-launch-record.mjs && node --import ./tests/register.mjs --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test 'tests/*.test.mjs'"
+    "test": "node tests/build-linux-fixture.mjs && node tests/build-gate-off-fixture.mjs && npm run build && node --import ./tests/register.mjs --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test 'tests/*.test.mjs'"
   },
   "dependencies": {
     "next": "16.2.9",

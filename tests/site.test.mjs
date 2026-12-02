@@ -60,11 +60,12 @@ import { LANDING_PAGES, LINUX_UPDATES } from "../lib/pages.ts";
 import { COMPARISONS } from "../lib/compare.ts";
 import { linuxRelease } from "../scripts/linux-release.mjs";
 import {
+  FACTS_FILE,
   FIRST_LAUNCH_VALUES,
-  PLACES_TO_REWRITE,
+  SITE_COPY_FIRST_LAUNCH,
   checkFirstLaunchRecord,
   firstLaunchRecordProblems,
-  offeredMacVersions,
+  offeredMacLinks,
 } from "../scripts/check-first-launch-record.mjs";
 import { ARCHIVE_DOWNLOAD, ARCHIVE_REDIRECT_STATUS, ARCHIVE_TAG, WINDOWS_ARCHIVE, archiveAssetUrl, archiveEntry } from "../scripts/windows-archive.mjs";
 
@@ -293,9 +294,17 @@ test("a privacy section is read whole: nested sections counted, the last section
 const PRIVACY_DESCRIPTION = `How ${SITE.name} handles your data: speech is transcribed on your computer, and ${SITE.name} never uploads your audio or transcripts.`;
 
 /** The store section's one sentence that the cleanup model downloads only when chosen, true of that edition alone. */
-const STORE_CLEANUP_BY_CHOICE = "it downloads the cleanup model only when you choose it in Settings";
-/** The store section's sentence on the first downloads: the speech model and the cleanup model are separate choices. */
-const STORE_CLEANUP_SENTENCE = `On a new install it requests no speech model file until you choose Download on the Home screen or pick a speech model in Settings, and ${STORE_CLEANUP_BY_CHOICE}.`;
+const STORE_CLEANUP_BY_CHOICE = "the cleanup model downloads only when you choose it in Settings";
+/**
+ * The store section's sentences on the first downloads, true in every install state (Koegaki spec
+ * 2026-11-23-first-launch-download-ask R1 and D5; FirstDownloadQuestion.atLaunch and cleanDownloadsByItself): while
+ * a new install's question waits, it requests no speech model file by itself; a speech model found on the Mac at a
+ * later launch answers the question, so the sentence holds only while it waits. An install that was asked is never
+ * exempt, so on it the cleanup model downloads only by the person's act; an install that held a model at its first
+ * launch, or that an earlier build ran in, was not asked, and keeps the automatic rules (round 9, item 1).
+ */
+const STORE_ASK_SENTENCE = "A new install asks before its first speech model download: it shows the size, and while the question waits, it requests no speech model file until you choose Download on the Home screen or pick a speech model in Settings.";
+const STORE_CLEANUP_SENTENCE = `On an install that was asked, ${STORE_CLEANUP_BY_CHOICE}.`;
 
 /**
  * The privacy page's sections, word for word, in this build: the page is the
@@ -322,13 +331,15 @@ function privacySections() {
       // ModelOrigins.forMirror (Mac 1.13.11 and later, the store's 1.13.14 too) and origins.rs (Windows and
       // Linux 1.15.5); the Multilingual model on Windows and Linux is pinned to sherpa-onnx's own release.
       `Every model file comes from our model mirror or, if that fails, from our releases on GitHub, except the Multilingual speech model on ${LINUX_ON ? "Windows and Linux" : "Windows"}, which comes from the releases of the open source sherpa-onnx project on GitHub.`,
-      "A model download is a plain request for the model files and carries nothing about you or your dictations.",
       // At launch and every 86,400 seconds (bootstrapEntitlement on the Mac, start_daily_thread on Windows and
       // Linux); only an installed cleanup model is ever offered (ModelUpdateCheck.updatableSets).
       "Each app also fetches the model index from koegaki.com at launch and every 24 hours while it runs.",
       "It can offer an update to a cleanup model you have installed, and that update downloads only when you choose it.",
       "When an app update brings a new version of the speech model you use, the app downloads it by itself.",
-      "None of this ever includes audio or transcripts.",
+      // A plain GET in each case (ModelIndexFetch on an ephemeral session; the model provisioner); the server it
+      // reaches, our Cloudflare mirror, GitHub or koegaki.com, sees the connection's IP address (round 9, item 3).
+      "These requests hold no identifier, audio or text.",
+      "Like any web request, the server each one reaches sees your IP address.",
     ],
     "The website download": [
       `${SITE.name} from koegaki.com, for ${platforms}, uses the network for a few more things.`,
@@ -352,6 +363,7 @@ function privacySections() {
       "Its updates come from the Mac App Store, so it never checks koegaki.com for new versions and never downloads an app package.",
       // Spec 2026-11-23-first-launch-download-ask R1 and D5: the speech question and the cleanup model are
       // separate; a Clean pick in Settings is the person's own act, the speech question answered or not.
+      STORE_ASK_SENTENCE,
       STORE_CLEANUP_SENTENCE,
       "Beyond the requests this page names, the app sends nothing: no audio, text, identifier, usage data or diagnostics.",
       "Its App Store privacy label reads Data Not Collected.",
@@ -386,6 +398,9 @@ test("the privacy page says, section by section and word for word, what each cop
     ["keeps your audio and transcripts on your", "the text can go to the clipboard"],
     ["Your text goes to the system clipboard", "Windows can type the text without the clipboard"],
     ["requests no model file", "a Clean pick in Settings downloads before the speech question is answered"],
+    ["carries nothing about you", "the server a request reaches sees the IP address"],
+    ["nothing but the request itself", "the server a request reaches sees the IP address"],
+    ["power, connection and disk space", "Windows and Linux have no battery hold"],
     ["only version metadata", "the page does not promise what an update check carries"],
     ["keep dictating on your current model", "only the English handover keeps dictating"],
     ["whether a newer speech", "only an installed cleanup model is ever offered"],
@@ -413,35 +428,35 @@ test("no page says the text never leaves the computer", () => {
   }
 });
 
-test("the Mac download this build offers has a release record whose first launch is what the site's copy was written for", () => {
-  // scripts/check-first-launch-record.mjs, which Vercel runs after every build and npm test after its own, says
-  // why. The real build is held only to what it offers; the check's cases are frozen pages and records below.
-  assert.match(checkFirstLaunchRecord(fileURLToPath(BUILD_ROOT), fileURLToPath(RELEASES)), /^the Mac download the site offers, \d+\.\d+\.\d+, /);
-  assert.deepEqual(offeredMacVersions(html("/")), { versions: [SITE.downloadUrl.match(/\/Koegaki-(\d+\.\d+\.\d+)\.dmg$/)[1]], problems: [] });
+test("the Mac download this build offers is its record's disk image, and its first launch fact is what the site's copy was written for", () => {
+  // scripts/check-first-launch-record.mjs, which the production build runs after next build, says why. The real
+  // build is held only to what it offers; the check's cases are frozen pages, records and facts below.
+  const facts = fileURLToPath(new URL(`../${FACTS_FILE}`, import.meta.url));
+  assert.match(checkFirstLaunchRecord(fileURLToPath(BUILD_ROOT), fileURLToPath(RELEASES), facts), /^the Mac download the site offers, \d+\.\d+\.\d+, /);
+  const offered = new URL(SITE.downloadUrl);
+  const version = offered.pathname.match(/\/Koegaki-(\d+\.\d+\.\d+)\.dmg$/)?.[1];
+  assert.ok(version, `the Mac download link names no version in its path: ${SITE.downloadUrl}`);
+  assert.deepEqual(offeredMacLinks(html("/")), { links: [{ url: `${offered.origin}${offered.pathname}`, version }], problems: [] });
 });
 
-test("the first launch check reads the rendered Mac download anchors and that version's record, never a version order or the page's words", () => {
-  const link = (version) => `https://github.com/vishutdhar/koegaki-releases/releases/download/v${version}/Koegaki-${version}.dmg`;
+test("the first launch check reads the rendered Mac download anchor, its record's disk image and a hand kept fact, never a version order or the page's words", () => {
+  const link = (version, folder = version) => `https://github.com/vishutdhar/koegaki-releases/releases/download/v${folder}/Koegaki-${version}.dmg`;
   const page = (...anchors) => `<main>${anchors.join("")}</main>`;
   const anchor = (href) => `<a class="button" href="${href}">Download for Mac</a>`;
   // The anchors: only an <a>'s href, read as a URL, its path without the query (round 8, items 6 and 14).
-  assert.deepEqual(offeredMacVersions(page(anchor(link("1.13.11")), anchor(link("1.13.11")))), { versions: ["1.13.11"], problems: [] });
-  assert.deepEqual(offeredMacVersions(page(anchor(`${link("1.13.14")}?raw=1`))).versions, ["1.13.14"], "a query string hid the link");
-  assert.deepEqual(offeredMacVersions(page(`<a data-href="${link("1.13.11")}" href="${link("1.13.14")}">Download</a>`)).versions, ["1.13.14"], "a data attribute counted as a link");
-  assert.deepEqual(offeredMacVersions(page(`<div data-href="${link("1.13.11")}"></div>`)).versions, [], "a data attribute counted as a link");
-  assert.equal(offeredMacVersions(page(anchor("https://example.com/Koegaki.dmg"))).problems.length, 1);
-  // The record: missing, without the field, of another value, or not what the copy was written for, fails, and
-  // the failure names every place to rewrite. No version is compared with another: 1.13.9, which sorts after
-  // 1.13.14 as text, and a later release that ships older code are read from their records alone.
-  const records = {
-    "1.13.9": { firstLaunch: "downloads" },
-    "1.13.11": { firstLaunch: "downloads" },
-    "1.13.14": { firstLaunch: "asks" },
-    "1.13.15": { firstLaunch: "downloads" },
-    "1.13.16": {},
-    "1.13.17": { firstLaunch: "sometimes" },
-  };
-  const problemsAt = (home, copy) => firstLaunchRecordProblems(home, (version) => records[version], copy);
+  assert.deepEqual(offeredMacLinks(page(anchor(link("1.13.11")), anchor(link("1.13.11")))), { links: [{ url: link("1.13.11"), version: "1.13.11" }], problems: [] });
+  assert.deepEqual(offeredMacLinks(page(anchor(`${link("1.13.14")}?raw=1`))).links, [{ url: link("1.13.14"), version: "1.13.14" }], "a query string hid the link");
+  assert.deepEqual(offeredMacLinks(page(`<a data-href="${link("1.13.11")}" href="${link("1.13.14")}">Download</a>`)).links.map((l) => l.version), ["1.13.14"], "a data attribute counted as a link");
+  assert.deepEqual(offeredMacLinks(page(`<div data-href="${link("1.13.11")}"></div>`)).links, [], "a data attribute counted as a link");
+  assert.equal(offeredMacLinks(page(anchor("https://example.com/Koegaki.dmg"))).problems.length, 1);
+  // The record holds the offered disk image, and the fact file holds what that version does on first launch. No
+  // version is compared with another: 1.13.9, which sorts after 1.13.14 as text, and a later release that ships
+  // older code are read from the fact file alone (round 8, items 13 and 14; round 9, items 4 and 5).
+  const record = (version) => ({ version, artifacts: { dmg: { url: link(version) } } });
+  const records = Object.fromEntries(["1.13.9", "1.13.11", "1.13.14", "1.13.15", "1.13.16", "1.13.17"].map((v) => [v, record(v)]));
+  records["1.15.5"] = { version: "1.15.5", artifacts: { exe: { url: "x" }, deb: { url: "y" } } };
+  const facts = { "1.13.9": "downloads", "1.13.11": "downloads", "1.13.14": "asks", "1.13.15": "downloads", "1.13.17": "sometimes" };
+  const problemsAt = (home, copy) => firstLaunchRecordProblems(home, (version) => records[version], facts, copy);
   for (const [what, home, copy, expected] of [
     ["1.13.11, which downloads, for copy written for a Mac that downloads", page(anchor(link("1.13.11"))), "downloads", []],
     ["1.13.9, which downloads", page(anchor(link("1.13.9"))), "downloads", []],
@@ -450,34 +465,54 @@ test("the first launch check reads the rendered Mac download anchors and that ve
     ["1.13.14, which asks, for copy written for a Mac that downloads", page(anchor(link("1.13.14"))), "downloads", [/1\.13\.14, asks before its first model download/]],
     ["1.13.15, which downloads, for copy written for a Mac that asks", page(anchor(link("1.13.15"))), "asks", [/1\.13\.15, downloads its speech model on first launch/]],
     ["a version with no record", page(anchor(link("1.13.20"))), "downloads", [/releases\/1\.13\.20\.json is missing/]],
-    ["a record without the field", page(anchor(link("1.13.16"))), "downloads", [/has no "firstLaunch"/]],
-    ["a record of another value", page(anchor(link("1.13.17"))), "downloads", [/"firstLaunch": "sometimes", not "downloads" or "asks"/]],
-    ["two Mac versions", page(anchor(link("1.13.11")), anchor(link("1.13.14"))), "downloads", [/offers 2 Mac versions/]],
-    ["no Mac download", page("<p>No link.</p>"), "downloads", [/offers 0 Mac versions/]],
+    ["a disk image under another release's folder", page(anchor(link("1.13.11", "1.15.5"))), "downloads", [/v1\.15\.5\/Koegaki-1\.13\.11\.dmg, is not the disk image releases\/1\.13\.11\.json names, .*v1\.13\.11\/Koegaki-1\.13\.11\.dmg/]],
+    ["a disk image on another host", page(anchor("https://koegaki.com/Koegaki-1.13.11.dmg")), "downloads", [/is not the disk image releases\/1\.13\.11\.json names/]],
+    ["a release with no disk image", page(anchor(link("1.15.5"))), "downloads", [/releases\/1\.15\.5\.json names no disk image/]],
+    ["a version with no fact", page(anchor(link("1.13.16"))), "downloads", [/release-facts\/mac-first-launch\.json has no line for 1\.13\.16: add .* mac-v1\.13\.16 .*FirstDownloadQuestion\.swift/]],
+    ["a fact of another value", page(anchor(link("1.13.17"))), "downloads", [/says 1\.13\.17 is "sometimes", not "downloads" or "asks"/]],
+    ["two Mac disk images", page(anchor(link("1.13.11")), anchor(link("1.13.14"))), "downloads", [/offers 2 Mac disk images/]],
+    ["no Mac download", page("<p>No link.</p>"), "downloads", [/offers 0 Mac disk images/]],
   ]) {
     const problems = problemsAt(home, copy);
     assert.equal(problems.length, expected.length, `${what}: ${JSON.stringify(problems)}`);
     expected.forEach((pattern, i) => assert.match(problems[i], pattern, what));
   }
+  // The rewrite names the four places the site says what a new Mac does on first launch, each by name.
   const [rewrite] = problemsAt(page(anchor(link("1.13.14"))), "downloads");
-  for (const place of PLACES_TO_REWRITE) assert.ok(rewrite.includes(place), `the failure does not name ${place}`);
+  for (const place of [
+    'app/privacy/page.tsx: the "The website download" section',
+    "components/faq.tsx: the home page's network answer",
+    "lib/pages.ts: the /mac page",
+    "lib/pages.ts: the /offline-dictation page",
+  ]) {
+    assert.ok(rewrite.includes(place), `the failure does not name ${place}`);
+  }
   assert.match(rewrite, /set SITE_COPY_FIRST_LAUNCH to "asks"/);
+  // The real fact file holds a line for every Mac release whose download the site could offer, each one of the two values.
+  const realFacts = JSON.parse(readFileSync(new URL(`../${FACTS_FILE}`, import.meta.url), "utf8"));
+  assert.ok(Object.values(realFacts).every((fact) => FIRST_LAUNCH_VALUES.includes(fact)), `${FACTS_FILE} holds a value other than "downloads" or "asks"`);
 });
 
-test("check-first-launch-record, run as vercel.json and npm test run it after next build, passes this build and fails a frozen build whose offered Mac asks", () => {
+test("check-first-launch-record, run after next build in the production build, passes this build and fails a frozen build whose offered Mac does the opposite of what the copy says", () => {
   const script = fileURLToPath(new URL("../scripts/check-first-launch-record.mjs", import.meta.url));
-  const passed = spawnSync(process.execPath, [script, fileURLToPath(BUILD_ROOT), fileURLToPath(RELEASES)], { encoding: "utf8" });
+  const passed = spawnSync(process.execPath, [script, fileURLToPath(BUILD_ROOT)], { encoding: "utf8" });
   assert.equal(passed.status, 0, passed.stderr);
   assert.match(passed.stdout, /^check-first-launch-record: the Mac download the site offers, \d+\.\d+\.\d+, /);
+  // The frozen build offers a release whose fact is the opposite of what the copy was written for, so the case
+  // keeps failing whichever way SITE_COPY_FIRST_LAUNCH is set (round 9, item 7).
+  const opposite = SITE_COPY_FIRST_LAUNCH === "downloads" ? "asks" : "downloads";
+  const said = { downloads: "downloads its speech model on first launch", asks: "asks before its first model download" };
   const dir = mkdtempSync(join(tmpdir(), "koegaki-first-launch-"));
   try {
+    const dmg = `${GITHUB_DOWNLOAD}/v1.13.14/Koegaki-1.13.14.dmg`;
     mkdirSync(join(dir, "build", "server", "app"), { recursive: true });
     mkdirSync(join(dir, "releases"));
-    writeFileSync(join(dir, "build", "server", "app", "index.html"), `<a href="${GITHUB_DOWNLOAD}/v1.13.14/Koegaki-1.13.14.dmg">Download</a>`);
-    writeFileSync(join(dir, "releases", "1.13.14.json"), JSON.stringify({ version: "1.13.14", firstLaunch: "asks", artifacts: {} }));
-    const failed = spawnSync(process.execPath, [script, join(dir, "build"), join(dir, "releases")], { encoding: "utf8" });
+    writeFileSync(join(dir, "build", "server", "app", "index.html"), `<a href="${dmg}">Download</a>`);
+    writeFileSync(join(dir, "releases", "1.13.14.json"), JSON.stringify({ version: "1.13.14", artifacts: { dmg: { url: dmg } } }));
+    writeFileSync(join(dir, "facts.json"), JSON.stringify({ "1.13.14": opposite }));
+    const failed = spawnSync(process.execPath, [script, join(dir, "build"), join(dir, "releases"), join(dir, "facts.json")], { encoding: "utf8" });
     assert.equal(failed.status, 1, failed.stdout);
-    assert.match(failed.stderr, /^check-first-launch-record: the Mac download the site offers, 1\.13\.14, asks before its first model download/);
+    assert.ok(failed.stderr.startsWith(`check-first-launch-record: the Mac download the site offers, 1.13.14, ${said[opposite]}`), failed.stderr);
     assert.match(failed.stderr, /app\/privacy\/page\.tsx/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -505,11 +540,13 @@ test("the home page's pricing section says the trial with a space a browser show
 /**
  * What a page shows or reads aloud that visible copy may not carry: an emoji
  * (an emoji presentation character, the emoji variation selector, or the
- * combining keycap), an en or em dash, an ASCII hyphen used as a dash between
- * spaces, or a contact address other than SITE.contactEmail. The page's text,
- * its aria-label, title and alt values, and its links are read; its scripts and
- * styles are not.
+ * combining keycap), an en or em dash, one or two ASCII hyphens used as a dash
+ * between spaces, or a contact address other than SUPPORT_ADDRESS. The page's
+ * text as a browser shows it, its aria-label, title and alt values, and its
+ * mailto targets are read; its scripts and styles are not. An address split
+ * across inline elements is read whole, as the browser shows it.
  */
+const SUPPORT_ADDRESS = "support@freedom-terminal.com";
 function copyProblems(markup) {
   const flowing = markup.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, " ");
   const attributes = [...flowing.matchAll(/\s(?:aria-label|title|alt)="([^"]*)"/gi)].map((m) => decodeEntities(m[1]));
@@ -517,10 +554,13 @@ function copyProblems(markup) {
   for (const text of [renderedText(flowing), ...attributes]) {
     for (const m of text.matchAll(/.{0,20}(?:\p{Emoji_Presentation}|\u{FE0F}|\u{20E3}).{0,20}/gu)) problems.push(`an emoji: "${m[0]}"`);
     for (const m of text.matchAll(/.{0,20}[\u2013\u2014].{0,20}/g)) problems.push(`a dash: "${m[0]}"`);
-    for (const m of text.matchAll(/.{0,20}\s-\s.{0,20}/g)) problems.push(`a hyphen used as a dash: "${m[0]}"`);
+    for (const m of text.matchAll(/.{0,20}\s-{1,2}\s.{0,20}/g)) problems.push(`a hyphen used as a dash: "${m[0]}"`);
   }
-  for (const [address] of decodeEntities(flowing).matchAll(/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g)) {
-    if (address !== SITE.contactEmail) problems.push(`a contact address other than ${SITE.contactEmail}: ${address}`);
+  const mailto = [...flowing.matchAll(/\shref="mailto:([^"?]*)/gi)].map((m) => decodeURIComponent(decodeEntities(m[1])));
+  for (const text of [renderedText(flowing), ...attributes, ...mailto]) {
+    for (const [address] of text.matchAll(/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g)) {
+      if (address !== SUPPORT_ADDRESS) problems.push(`a contact address other than ${SUPPORT_ADDRESS}: ${address}`);
+    }
   }
   return problems;
 }
@@ -529,7 +569,8 @@ test("no page shows an emoji, a dash used as punctuation, or a contact address o
   // Visible copy carries no emojis and no dashes as punctuation, and support@freedom-terminal.com is the one
   // contact address. The Mac keycap for the Globe key said it with a globe emoji (round 7, item 13) and now says
   // Globe; the Mac's modifier glyphs (⌃ ⌥ ⌘) are not emoji. Tooltips and image alternatives are read too
-  // (round 8, item 21).
+  // (round 8, item 21). An address split across inline elements, and a mailto target, are read too (round 9, item 13).
+  assert.equal(SITE.contactEmail, SUPPORT_ADDRESS, "the site's contact address is not the support address");
   const problems = [];
   for (const file of filesUnder(BUILT).filter((name) => name.endsWith(".html")).sort()) {
     for (const problem of copyProblems(readUnder(BUILT, file).toString("utf8"))) problems.push(`${file}: ${problem}`);
@@ -542,6 +583,8 @@ test("no page shows an emoji, a dash used as punctuation, or a contact address o
     ['<img alt="A globe \u{1F310}" src="x.png">', "an emoji"],
     ['<button aria-label="Go \u23ED\uFE0F">Go</button>', "an emoji"],
     ["<p>Mac - Windows</p>", "a hyphen used as a dash"],
+    ["<p>Mac -- Linux</p>", "a hyphen used as a dash"],
+    ["<p>Write to help<span>@example.com</span>.</p>", "a contact address other than"],
     ["<p>Mac \u2014 Windows</p>", "a dash"],
     ["<p>Write to hello@example.com.</p>", "a contact address other than"],
     ['<a href="mailto:hello@example.com">Email us</a>', "a contact address other than"],
@@ -1366,12 +1409,11 @@ test("every sentence that names a costly connection is a reviewed one, on exactl
  * where it is true: on an install its first launch asked, that edition
  * downloads the cleanup model only when the person chooses it (Koegaki spec
  * 2026-11-23-first-launch-download-ask D5; see the test of that section); any
- * other such words are refused there too. The privacy page says it in its own words: the cleanup model
- * downloads on its own after the speech model when the computer has the power,
- * connection and disk space for it (the battery hold, the costly connection
- * hold and the free space check, CleanupAutoDownload.swift and cleanup_auto.rs),
- * on a Mac only when the app runs natively on Apple Silicon (rule 3: an Intel
- * Mac, or the app under Rosetta, downloads nothing by itself).
+ * other such words are refused there too. The privacy page says it in its own words: once the speech
+ * model is ready, the cleanup model can download on its own, on a Mac only when
+ * the app runs natively on Apple Silicon (rule 3: an Intel Mac, or the app under
+ * Rosetta, downloads nothing by itself). It names none of the holds, which
+ * differ by platform (round 9 of its review, item 2).
  */
 const CLEANUP_LISTED = "the speech model download on first launch and the cleanup model download that follows it";
 /**
@@ -1388,7 +1430,7 @@ const CLEANUP_NATIVE_ONLY = {
 };
 const CLEANUP_WAIT = "The cleanup model download waits the same way.";
 const PRIVACY_CLEANUP =
-  "Once that is done, the cleanup model downloads on its own when your computer has the power, connection and disk space for it (on a Mac, only when the app runs natively on Apple Silicon), and cleanup stays off until you turn it on.";
+  "Once the speech model is ready, the cleanup model can download on its own (on a Mac, only when the app runs natively on Apple Silicon), and cleanup stays off until you turn it on.";
 
 /**
  * Whether a run of `path` (its `part`, body or standalone) says the cleanup
@@ -1534,8 +1576,8 @@ test("every list of what goes online names the cleanup model download that follo
  * that says the downloads wait on a costly connection: after the wait itself
  * where it describes the speech model an update brings, and after the cleanup
  * wait where it lists both. The privacy page names no wait and no battery: it
- * says the cleanup model downloads when the computer has the power, connection
- * and disk space for it (round 8 of its review, item 12).
+ * says only that the cleanup model can download on its own (round 9 of its
+ * review, item 2).
  */
 const MAC_BATTERY = "It also does not start while your Mac is on battery below 20 percent, and goes ahead once the Mac is plugged in.";
 const MAC_BATTERY_BOTH =
@@ -1992,15 +2034,8 @@ function releaseRecordProblems(record, version) {
   if (!isPlainObject(record)) return ["the record is not an object"];
   const problems = [];
   const sameKeys = (object, expected) => Object.keys(object).sort().join() === [...expected].sort().join();
-  const optional = ["note", "channel", "firstLaunch"];
-  if (!sameKeys(Object.fromEntries(Object.entries(record).filter(([key]) => !optional.includes(key))), ["version", "artifacts"])) {
-    problems.push(`the record holds ${JSON.stringify(Object.keys(record))}, not version, artifacts, an optional channel, an optional firstLaunch and an optional note`);
-  }
-  // What the release does on a new Mac's first launch, which the check after every build reads for the offered Mac
-  // download (scripts/check-first-launch-record.mjs): it downloads its speech model, or it asks first. A Mac record's.
-  if ("firstLaunch" in record) {
-    if (!FIRST_LAUNCH_VALUES.includes(record.firstLaunch)) problems.push(`firstLaunch ${JSON.stringify(record.firstLaunch)} is not "downloads" or "asks"`);
-    if (!isPlainObject(record.artifacts?.dmg)) problems.push("the record says what a new Mac does on first launch but holds no disk image");
+  if (!sameKeys(Object.fromEntries(Object.entries(record).filter(([key]) => key !== "note" && key !== "channel")), ["version", "artifacts"])) {
+    problems.push(`the record holds ${JSON.stringify(Object.keys(record))}, not version, artifacts, an optional channel and an optional note`);
   }
   if (record.version !== version) problems.push(`the record names version ${JSON.stringify(record.version)}, not ${version}`);
   if ("note" in record && typeof record.note !== "string") problems.push("the note is not a string");
@@ -2185,16 +2220,6 @@ test("the release record check refuses a record that is malformed or names anoth
     ["another version", (r) => (r.version = "1.9.1"), /names version "1\.9\.1"/],
     ["an unknown top level key", (r) => (r.extra = 1), /the record holds/],
     ["a note that is not text", (r) => (r.note = 7), /note is not a string/],
-    ["a first launch of another kind", (r) => (r.firstLaunch = "sometimes"), /firstLaunch "sometimes" is not "downloads" or "asks"/],
-    ["a first launch that is not text", (r) => (r.firstLaunch = true), /firstLaunch true is not/],
-    [
-      "a first launch on a record with no disk image",
-      (r) => {
-        r.firstLaunch = "downloads";
-        delete r.artifacts.dmg;
-      },
-      /says what a new Mac does on first launch but holds no disk image/,
-    ],
     ["no artifact at all", (r) => (r.artifacts = {}), /artifacts holds \[\], not one or more of a dmg, an exe and a deb/],
     ["artifacts that are a list", (r) => (r.artifacts = [r.artifacts.dmg, r.artifacts.exe]), /artifacts is not an object/],
     ["no artifacts", (r) => delete r.artifacts, /artifacts is not an object/],
