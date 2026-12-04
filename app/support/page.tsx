@@ -28,10 +28,10 @@ export default function SupportPage() {
             Help with {SITE.name}.
           </h1>
           <p className="mt-4 text-muted">
-            Hold your shortcut and speak, and {SITE.name}{" "}transcribes it on your computer. In almost every
-            app, the website download puts the words where you are typing; if it says they are on your
-            clipboard, paste them. The Mac App Store edition copies them; paste with Command V.{" "}
-            {SITE.name}{" "}never uploads your audio or text.
+            Use your dictation shortcut and speak, and {SITE.name}{" "}transcribes it on your computer. In
+            almost every app, the website download puts the words where you are typing. If words are
+            missing, follow the app&apos;s paste instructions. The Mac App Store edition copies them; paste
+            with Command V. {SITE.name}{" "}never uploads your audio or text.
           </p>
           <p className="mt-4 text-muted">
             Questions, problems or ideas: write to{" "}

@@ -62,10 +62,12 @@ import { linuxRelease } from "../scripts/linux-release.mjs";
 import {
   FACTS_FILE,
   FIRST_LAUNCH_VALUES,
+  PLACES_TO_REWRITE,
   SITE_COPY_FIRST_LAUNCH,
   checkFirstLaunchRecord,
   firstLaunchRecordProblems,
   macDownloadButtons,
+  placeToRewrite,
 } from "../scripts/check-first-launch-record.mjs";
 import { ASSET_NAME, GITHUB_DOWNLOAD, githubAssetUrl } from "../scripts/release-assets.mjs";
 import { ARCHIVE_DOWNLOAD, ARCHIVE_REDIRECT_STATUS, ARCHIVE_TAG, WINDOWS_ARCHIVE, archiveAssetUrl, archiveEntry } from "../scripts/windows-archive.mjs";
@@ -186,28 +188,34 @@ function mainText(doc) {
 }
 
 /**
- * The first launch download, said the same way on every page that says it: a copy downloads the speech model only
- * when it finds no usable one in its own folder (the Mac editions keep separate folders, FluidAudioTranscriber looks
- * only in its own; Windows and Linux load a cached set, english_set.rs serve_english), so a reinstall can skip the
- * download and the website download does not reuse the store edition's model (round 15, item 1).
+ * The first launch download, said the same way on every page that says it: a copy downloads the speech model its
+ * startup selection needs, unless that model is already in its own folder. The Mac editions keep separate folders
+ * and FluidAudioTranscriber looks only in its own; Windows and Linux load a cached set (english_set.rs
+ * serve_english). A cached model of another kind does not stop it: a Mac whose settings were reset selects English
+ * and downloads it beside a cached Multilingual model, and Windows and Linux with English chosen skip the
+ * Multilingual cache (round 15, item 1; round 16, item 2).
  */
-const FIRST_LAUNCH = `On first launch, ${SITE.name} downloads the speech model if this copy cannot find a usable one`;
-const FIRST_LAUNCH_SENTENCE = `${FIRST_LAUNCH}.`;
-/** Where each platform page says it, in its transcription section, followed by what holds from then on. */
+const FIRST_LAUNCH_SENTENCE = `On first launch, ${SITE.name} downloads the speech model it needs, unless this copy already has it.`;
+/** Where each platform page says it, in its transcription section, each followed by what holds from then on. */
 const FIRST_LAUNCH_SAID = [
-  ["/mac", "The speech model runs on your Mac", `${FIRST_LAUNCH}, and after that speech recognition works with the network cable unplugged.`],
-  ["/windows", "Transcription happens on your PC", `${FIRST_LAUNCH}, and from then on speech recognition works with no internet connection at all.`],
-  ["/offline-dictation", "Why most dictation stops working offline", `${FIRST_LAUNCH}, and from then on the app never needs the network to turn speech into text.`],
+  ["/mac", "The speech model runs on your Mac", "After that, speech recognition works with the network cable unplugged."],
+  ["/windows", "Transcription happens on your PC", "From then on, speech recognition works with no internet connection at all."],
+  ["/offline-dictation", "Why most dictation stops working offline", "From then on, the app never needs the network to turn speech into text."],
 ];
-/** The unconditional forms the pages used, refused on every page. */
-const unconditionalFirstLaunch = (text) => /\b(?:speech )?model (?:downloads|is downloaded) once,? on first launch\b|\bunless it is already on your computer\b/i.test(text);
+/** The earlier forms, which promised too much, refused on every page. */
+const unconditionalFirstLaunch = (text) =>
+  /\b(?:speech )?model (?:downloads|is downloaded) once,? on first launch\b|\bunless it is already on your computer\b|\bcannot find a usable one\b/i.test(text);
 
-test("every page that says the speech model downloads on first launch says a copy does so only when it finds no usable one", () => {
+test("every page that says the speech model downloads on first launch says a copy does so only when it lacks the model it needs", () => {
   const places = LINUX_ON ? [...FIRST_LAUNCH_SAID, ["/linux", "Transcription happens on your computer", FIRST_LAUNCH_SAID[1][2]]] : FIRST_LAUNCH_SAID;
-  for (const [path, heading, sentence] of places) {
+  for (const [path, heading, after] of places) {
     const runs = listingRuns(html(path), heading);
     assert.ok(runs.some(({ part }) => part === "body"), `${path} has no "${heading}"`);
-    for (const { part, texts } of runs) assert.ok(texts.flatMap(sentencesOf).includes(sentence), `${path} "${heading}" (${part}) does not say: "${sentence}"`);
+    for (const { part, texts } of runs) {
+      const sentences = texts.flatMap(sentencesOf);
+      const at = sentences.indexOf(FIRST_LAUNCH_SENTENCE);
+      assert.ok(at >= 0 && sentences[at + 1] === after, `${path} "${heading}" (${part}) does not say: "${FIRST_LAUNCH_SENTENCE} ${after}"`);
+    }
   }
   for (const path of ROUTES) {
     const { body, standalone } = textBlocks(html(path));
@@ -220,6 +228,7 @@ test("every page that says the speech model downloads on first launch says a cop
     "The model downloads once on first launch, and from then on speech recognition works with no internet connection at all.",
     "The speech model is downloaded once, on first launch, and from then on the app never needs the network to turn speech into text.",
     "On first launch, Koegaki downloads its speech model, unless it is already on your computer, so dictation can then run offline.",
+    "On first launch, Koegaki downloads the speech model if this copy cannot find a usable one.",
   ]) {
     assert.ok(unconditionalFirstLaunch(said), `the refusal passes "${said}"`);
   }
@@ -227,12 +236,13 @@ test("every page that says the speech model downloads on first launch says a cop
 });
 
 /**
- * The support page's paragraph on what Koegaki does, for both editions (round 13, the support page item). The website
- * download says when the words are on the clipboard instead (Linux without paste access, a Windows program run as
- * administrator, an app that refuses the paste on a Mac), so the paragraph says to paste them then; the Windows notice
- * names no shortcut, so the paragraph names none for the website download (round 15, item 4).
+ * The support page's paragraph on what Koegaki does, for both editions (round 13, the support page item). The
+ * shortcut is used, not only held: toggle mode starts and stops with a press (round 16, item 2). When words do not
+ * arrive, the website download says what to paste (Linux without paste access, a Windows program run as
+ * administrator, a paste a Mac app did not confirm), and after a partly delivered dictation pasting everything would
+ * repeat words, so the paragraph sends the person to the app's own instructions (round 15, item 4; round 16, item 1).
  */
-const SUPPORT_WHAT_IT_DOES = `Hold your shortcut and speak, and ${SITE.name} transcribes it on your computer. In almost every app, the website download puts the words where you are typing; if it says they are on your clipboard, paste them. The Mac App Store edition copies them; paste with Command V. ${SITE.name} never uploads your audio or text.`;
+const SUPPORT_WHAT_IT_DOES = `Use your dictation shortcut and speak, and ${SITE.name} transcribes it on your computer. In almost every app, the website download puts the words where you are typing. If words are missing, follow the app's paste instructions. The Mac App Store edition copies them; paste with Command V. ${SITE.name} never uploads your audio or text.`;
 
 test("the support page is the App Store listing's support URL: short, what the app does, the support email, the privacy link, no price and no link to the pricing section or a checkout", () => {
   // The Mac App Store listing names https://koegaki.com/support as its support URL
@@ -681,16 +691,18 @@ test("the first launch check reads every Mac download button, its record's disk 
     assert.equal(problems.length, expected.length, `${what}: ${JSON.stringify(problems)}`);
     expected.forEach((pattern, i) => assert.match(problems[i], pattern, what));
   }
-  // The rewrite names the four places the site says what a new Mac does on first launch, each by name.
+  // The rewrite names each place the site says what a new Mac does on first launch by its file, page and headings,
+  // each heading one the built page has, and quotes no sentence of the copy, which a rewrite would leave stale
+  // (round 16, item 6).
   const [rewrite] = problemsAt(page(button(link("1.13.14"))), "downloads");
-  for (const place of [
-    'app/privacy/page.tsx: the "The website download" section',
-    "components/faq.tsx: the home page's network answer",
-    "lib/pages.ts: the /mac page",
-    "lib/pages.ts: the /offline-dictation page",
-  ]) {
-    assert.ok(rewrite.includes(place), `the failure does not name ${place}`);
+  assert.deepEqual([...new Set(PLACES_TO_REWRITE.map(({ path }) => path))].sort(), ["/", "/mac", "/offline-dictation", "/privacy"]);
+  for (const place of PLACES_TO_REWRITE) {
+    assert.ok(rewrite.includes(placeToRewrite(place)), `the failure does not name ${placeToRewrite(place)}`);
+    for (const heading of place.headings) {
+      assert.ok(listingRuns(html(place.path), heading).some(({ part }) => part === "body"), `${place.path} has no heading or question "${heading}"`);
+    }
   }
+  assert.doesNotMatch(rewrite, /On first launch|downloads once|unless this copy|first launch sentences/, "the failure quotes the copy");
   assert.match(rewrite, /set SITE_COPY_FIRST_LAUNCH to "asks"/);
   // The real fact file holds a line for every Mac release whose download the site could offer, each one of the two values.
   const realFacts = JSON.parse(readFileSync(new URL(`../${FACTS_FILE}`, import.meta.url), "utf8"));
@@ -1783,6 +1795,8 @@ const CORPORATE_FACTS = [
   "It reaches our licensing provider, Lemon Squeezy, at api.lemonsqueezy.com to activate a licence key, to check a stored key at launch and every 24 hours, and to deactivate it; at activation it sends the key and a device name, normally your computer's name.",
   PRIVACY_CLEANUP,
   "On a PC without Microsoft's WebView2 runtime, the Windows installer downloads it from Microsoft.",
+  // The installer stops if that download fails, so a restricted PC gets the runtime first (round 16, item 5).
+  "On a restricted PC, install Microsoft's WebView2 runtime first.",
   "The privacy page describes the Mac App Store edition.",
 ];
 /**
@@ -1856,6 +1870,10 @@ test("every list of what goes online names the cleanup model download that follo
       assert.match(run, /\bcheck (?:with koegaki\.com )?for (?:a )?new app versions?\b/, `${where} lists what goes online without the check for a new app version`);
       assert.match(run, /\bdaily check for (?:new app versions and )?newer models\b/, `${where} lists what goes online without the daily check for newer models`);
       assert.ok(run.includes(UPDATES_LISTED), `${where} does not list "${UPDATES_LISTED}"`);
+      // Activation sends the key and a device name, so a list promises no dictated audio or transcripts, not no text
+      // at all (round 16, item 4).
+      assert.match(run, /\bdictated audio or transcripts\b/, `${where} does not say its requests carry no dictated audio or transcripts`);
+      assert.doesNotMatch(run, /\bno audio and no text\b|\binvolving audio or text\b|\bno audio or text is ever involved\b/i, `${where} promises its requests carry no text at all`);
       // Deactivating a computer is a request of its own, with the key and the activation's ID (round 15, item 3).
       assert.match(run, /\bactivating or deactivating a licen[cs]e key\b/, `${where} lists the licence key's activation without its deactivation`);
       assert.doesNotMatch(run, /\b(?:an )?(?:app )?updates? (?:or a model )?when you choose\b/i, `${where} says an app update waits to be chosen`);

@@ -37,13 +37,25 @@ export const FIRST_LAUNCH_VALUES = Object.freeze(["downloads", "asks"]);
 /** The hand kept file of first launch facts, by Mac version, as the repository holds it. */
 export const FACTS_FILE = "release-facts/mac-first-launch.json";
 
-/** Every place the site says what the website download does on a new Mac. */
+/**
+ * Every place the site says what the website download does on a new Mac (its first launch download and the cleanup
+ * model download that follows it): the source file, the page, and the section headings or FAQ questions there. The
+ * failure names only these, never a sentence, so it cannot go stale when the copy is reworded; the site tests check
+ * each heading on the built page.
+ */
 export const PLACES_TO_REWRITE = Object.freeze([
-  'app/privacy/page.tsx: the "The website download" section ("On first launch, Koegaki downloads its speech model", and the cleanup model that follows it)',
-  "components/faq.tsx: the home page's network answer (the speech model download on first launch, and the cleanup model download that follows it)",
-  'lib/pages.ts: the /mac page ("The model downloads once, on first launch", and its network answer)',
-  "lib/pages.ts: the /offline-dictation page (its first launch sentences, and its answer for a corporate network, which names the first launch downloads)",
+  { file: "app/privacy/page.tsx", path: "/privacy", headings: ["The website download"] },
+  { file: "components/faq.tsx", path: "/", headings: ["Does it need the internet?"] },
+  { file: "lib/pages.ts", path: "/mac", headings: ["The speech model runs on your Mac", "Does it need an internet connection?"] },
+  {
+    file: "lib/pages.ts",
+    path: "/offline-dictation",
+    headings: ["Why most dictation stops working offline", "What still uses the network", "Can I use it in a corporate environment that blocks unknown services?"],
+  },
 ]);
+
+/** How the failure names a place of PLACES_TO_REWRITE. */
+export const placeToRewrite = ({ file, path, headings }) => `${file}: ${path}, under ${headings.map((heading) => `"${heading}"`).join(" and ")}`;
 
 /** What a fact means, in words. */
 const DOES = { downloads: "downloads its speech model on first launch", asks: "asks before its first model download" };
@@ -109,7 +121,7 @@ export function firstLaunchRecordProblems(home, readRecord, facts, copy = SITE_C
   if (!FIRST_LAUNCH_VALUES.includes(fact)) return [`${FACTS_FILE} says ${version} is ${JSON.stringify(fact)}, not "downloads" or "asks"`];
   if (fact === copy) return [];
   return [
-    `the Mac download the site offers, ${version}, ${DOES[fact]} (${FACTS_FILE}), but the site's copy says a new Mac ${DOES[copy]} (SITE_COPY_FIRST_LAUNCH in scripts/check-first-launch-record.mjs). Rewrite every place, then set SITE_COPY_FIRST_LAUNCH to "${fact}":\n    ${PLACES_TO_REWRITE.join("\n    ")}`,
+    `the Mac download the site offers, ${version}, ${DOES[fact]} (${FACTS_FILE}), but the site's copy says a new Mac ${DOES[copy]} (SITE_COPY_FIRST_LAUNCH in scripts/check-first-launch-record.mjs). Rewrite every place, then set SITE_COPY_FIRST_LAUNCH to "${fact}":\n    ${PLACES_TO_REWRITE.map(placeToRewrite).join("\n    ")}`,
   ];
 }
 
