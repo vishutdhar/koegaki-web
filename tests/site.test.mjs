@@ -4861,18 +4861,73 @@ test("the Linux page tells a visitor how to install, check, repair, update and r
  */
 const BREW_INSTALL = "brew install --cask freedom-terminal/tap/koegaki";
 
-test("the Mac page shows the Homebrew install command as a command block, and no other page shows a Homebrew command", () => {
-  const doc = html("/mac");
-  const commands = [...doc.matchAll(/<pre\b[^>]*>\s*<code\b[^>]*>([\s\S]*?)<\/code>\s*<\/pre>/g)].map((m) =>
-    decodeEntities(m[1].replace(/<!-- -->/g, "")),
+/**
+ * The Mac page's Install with Homebrew section as it reads, block by block: each paragraph's text, and the command
+ * block's command, which wraps at its spaces so a narrow screen shows all of it without scrolling (round 1 of its
+ * review, item 1). The tap is added only if it is not there yet: a Mac that installed Gamendori from it has it
+ * (round 1, item 3).
+ */
+const BREW_SECTION = [
+  { text: "If you use Homebrew, this command installs Koegaki:" },
+  { command: BREW_INSTALL, wraps: true },
+  { text: "Homebrew adds the Freedom Terminal tap if needed and trusts this one cask. Koegaki updates itself after that, so you do not need Homebrew for new versions." },
+  { text: "The command installs the website download, not the Mac App Store edition. If the Mac App Store edition is on your Mac, do not also install the cask." },
+];
+
+/**
+ * The blocks under the h2 whose text is `heading` in `doc`, up to the next heading of any level: each paragraph's
+ * text, and each command block's command with whether it wraps at spaces (an inline white-space of pre-wrap: a
+ * utility class would add a rule to the stylesheet and move every page off the gate off pin). Null when no h2 has
+ * that text, so a heading written as a paragraph is no section.
+ */
+function sectionBlocks(doc, heading) {
+  const h2s = [...doc.matchAll(/<h2\b[^>]*>([\s\S]*?)<\/h2>/g)];
+  const found = h2s.find((m) => decodeEntities(m[1].replace(/<[^>]+>/g, "")).trim() === heading);
+  if (!found) return null;
+  const rest = doc.slice(found.index + found[0].length);
+  const next = rest.search(/<h[1-6]\b/);
+  const body = next < 0 ? rest : rest.slice(0, next);
+  return [...body.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>|<pre\b([^>]*)>\s*<code\b[^>]*>([\s\S]*?)<\/code>\s*<\/pre>/g)].map((m) =>
+    m[1] !== undefined
+      ? { text: decodeEntities(m[1].replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim() }
+      : { command: decodeEntities(m[3].replace(/<!-- -->/g, "")), wraps: /\bstyle="[^"]*white-space:pre-wrap/.test(m[2]) },
   );
-  assert.deepEqual(commands, [BREW_INSTALL], "the Mac page's command blocks");
-  const text = decodeEntities(mainText(doc));
-  assert.ok(text.includes("Install with Homebrew"), "the Mac page has no Install with Homebrew section");
-  assert.ok(text.includes(BREW_INSTALL), "the Mac page does not show the Homebrew command");
-  for (const path of ROUTES.filter((p) => p !== "/mac")) {
-    assert.doesNotMatch(decodeEntities(pageText(html(path))), /\bbrew\s+(?:install|tap|trust)\b/, `${path} shows a Homebrew command`);
+}
+
+/**
+ * What on the page `doc` names the brew executable: a command block, the page's text, or its JSON-LD. The install
+ * command is copy for a Mac visitor, so it is never structured data on any page (`mac` false or true), and pages
+ * other than the Mac page name no brew command at all, the tap's uninstall command included (round 1, item 6).
+ * "Homebrew" is not the executable.
+ */
+function homebrewProblems(doc, mac) {
+  const brew = /(?<![\w-])brew\b/i;
+  const problems = [];
+  if (brew.test(JSON.stringify(jsonLd(doc)))) problems.push("JSON-LD names brew");
+  if (mac) return problems;
+  for (const m of doc.matchAll(/<code\b[^>]*>([\s\S]*?)<\/code>/g)) {
+    if (brew.test(decodeEntities(m[1].replace(/<!-- -->/g, "")))) problems.push(`a command block names brew: ${m[1]}`);
   }
+  if (brew.test(decodeEntities(pageText(doc)))) problems.push("the page's text names brew");
+  return problems;
+}
+
+test("the Mac page's Install with Homebrew section shows the command, wrapping at spaces, with its guidance, and no other page names brew", () => {
+  assert.deepEqual(sectionBlocks(html("/mac"), "Install with Homebrew"), BREW_SECTION, "the Mac page's Install with Homebrew section");
+  for (const path of ROUTES) assert.deepEqual(homebrewProblems(html(path), path === "/mac"), [], `${path} names brew`);
+  // The section is read under its own h2, so another command under another heading leaves it as it is (round 1,
+  // item 5), and a heading written as a paragraph is no section (item 4).
+  const section = `<h2 class="x">Install with Homebrew</h2><div><p>If you use Homebrew, this command installs Koegaki:</p><pre class="y" style="white-space:pre-wrap"><code>${BREW_INSTALL}</code></pre><p>Homebrew adds the Freedom Terminal tap if needed and trusts this one cask. Koegaki updates itself after that, so you do not need Homebrew for new versions.</p><p>The command installs the website download, not the Mac App Store edition. If the Mac App Store edition is on your Mac, do not also install the cask.</p></div>`;
+  const uninstall = `<h2>Remove it</h2><pre><code>brew uninstall --cask koegaki</code></pre>`;
+  assert.deepEqual(sectionBlocks(`<main>${section}${uninstall}</main>`, "Install with Homebrew"), BREW_SECTION);
+  assert.equal(sectionBlocks(`<main><p>Install with Homebrew</p><pre><code>${BREW_INSTALL}</code></pre></main>`, "Install with Homebrew"), null);
+  assert.notDeepEqual(sectionBlocks(`<main>${section.replace(' style="white-space:pre-wrap"', "")}</main>`, "Install with Homebrew"), BREW_SECTION);
+  // Other pages: the uninstall command in a paragraph or a command block, and the install command in JSON-LD alone.
+  assert.equal(homebrewProblems("<main><p>Run brew uninstall --cask koegaki to remove it.</p></main>", false).length, 1);
+  assert.equal(homebrewProblems("<main><pre><code>brew list</code></pre></main>", false).length, 2);
+  const ld = `<script type="application/ld+json">${JSON.stringify({ text: BREW_INSTALL })}</script><main><p>Homebrew is not named as a command.</p></main>`;
+  assert.deepEqual(homebrewProblems(ld, false), ["JSON-LD names brew"]);
+  assert.deepEqual(homebrewProblems(ld, true), ["JSON-LD names brew"]);
 });
 
 /**
