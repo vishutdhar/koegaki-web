@@ -70,7 +70,7 @@ export default function PrivacyPage() {
               <p className="mt-2.5 text-sm leading-relaxed text-muted">
                 {ifLinux(
                   <>
-                    Dictation itself needs no internet connection at all. Model files come from our model
+                    Speech recognition itself needs no internet connection at all. Model files come from our model
                     mirror or from our releases on GitHub, except the Multilingual
                     speech model on Windows and Linux, which comes from the releases of the open source
                     sherpa-onnx project on GitHub. Each app also fetches the model index from koegaki.com at
@@ -81,7 +81,7 @@ export default function PrivacyPage() {
                     address.
                   </>,
                   <>
-                    Dictation itself needs no internet connection at all. Model files come from our model
+                    Speech recognition itself needs no internet connection at all. Model files come from our model
                     mirror or from our releases on GitHub, except the Multilingual
                     speech model on Windows, which comes from the releases of the open source sherpa-onnx
                     project on GitHub. Each app also fetches the model index from koegaki.com at launch and

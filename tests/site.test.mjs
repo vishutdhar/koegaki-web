@@ -185,6 +185,9 @@ function mainText(doc) {
   return pageText(m[0]);
 }
 
+/** The support page's paragraph on what Koegaki does, for both editions (round 13, the support page item). */
+const SUPPORT_WHAT_IT_DOES = `${SITE.name} turns your voice into text on your computer: hold your shortcut and speak. In almost every app, the website download puts the words where you are typing. The Mac App Store edition copies them, and you paste with Command V. ${SITE.name} never uploads your audio or text.`;
+
 test("the support page is the App Store listing's support URL: short, what the app does, the support email, the privacy link, no price and no link to the pricing section or a checkout", () => {
   // The Mac App Store listing names https://koegaki.com/support as its support URL
   // (Koegaki spec 2026-10-22-mac-app-store-edition, section 18). It stays short: what
@@ -201,7 +204,14 @@ test("the support page is the App Store listing's support URL: short, what the a
   assert.ok(links.some((a) => a.href === `mailto:${SITE.contactEmail}`), "no mailto link to the support email in the page");
   assert.ok(text.includes(SITE.contactEmail), "the support email is not written out");
   assert.ok(links.some((a) => a.href === "/privacy"), "the support page does not link the privacy page");
-  assert.match(text, /hold your shortcut, speak, and the words appear where you are typing/, "the support page does not say what Koegaki does");
+  // What it does, true of both editions: the website download puts the words where the person is typing, in almost
+  // every app, and the Mac App Store edition leaves them on the clipboard to paste (its review notes: it posts no
+  // keystroke). "The words appear where you are typing" is the website download's alone.
+  assert.ok(
+    textBlocks(main).body.some(({ text: block }) => block === SUPPORT_WHAT_IT_DOES),
+    `the support page does not say, as a paragraph of its own: "${SUPPORT_WHAT_IT_DOES}"`,
+  );
+  assert.doesNotMatch(text, /the words appear where you are typing/, "the support page says every copy puts the words where you are typing");
   const words = text.trim().split(/\s+/).length;
   assert.ok(words <= 80, `the support page runs ${words} words; it stays short`);
   assert.doesNotMatch(text, /\$\s?\d/, "the support page names a price");
@@ -333,7 +343,7 @@ function privacySections() {
       "If Universal Clipboard is on, macOS can share the clipboard with your other devices, and Windows can sync text left on the clipboard when you turn on clipboard sync.",
     ],
     "When it uses the network": [
-      "Dictation itself needs no internet connection at all.",
+      "Speech recognition itself needs no internet connection at all.",
       // ModelOrigins.forMirror (Mac 1.13.11 and later, the store's 1.13.14 too) and origins.rs (Windows and
       // Linux 1.15.5); the Multilingual model on Windows and Linux is pinned to sherpa-onnx's own release.
       // No order is promised: a manifest's own mirror list can put either first (ModelProvisioner, round 10, item 4).
@@ -463,6 +473,68 @@ test("no page says the text never leaves the computer", () => {
   }
   for (const fine of ["Your audio never leaves your computer, and your text can sync through the clipboard.", "Your voice never leaves your machine.", "Words on your list are recognised more often, and they still never leave your Mac."]) {
     assert.ok(!claimsTextNeverLeaves(fine), `the refusal refuses "${fine}"`);
+  }
+});
+
+/** What Koegaki says of uploads in place of "the text never leaves": the one affirmative sentence. */
+const NEVER_UPLOADS = "Koegaki never uploads your audio or text.";
+
+test("the Windows, Linux and home pages say in the sentence itself that Koegaki never uploads audio or text", () => {
+  // Taking "never" out of the sentence would say Koegaki uploads both, and no refusal above reads that, so each place
+  // that says it is held to the sentence by its heading or question (round 13, item 5): the transcription section of
+  // the Windows and Linux pages, the home page's privacy answer in its text and its FAQPage data, and the home page's
+  // privacy pillar, which says it at the end of a sentence of its own.
+  const places = [
+    ["/windows", "Transcription happens on your PC", NEVER_UPLOADS],
+    ...(LINUX_ON ? [["/linux", "Transcription happens on your computer", NEVER_UPLOADS]] : []),
+    ["/", "Is my voice really private?", NEVER_UPLOADS],
+    ["/", "Private by design", "No account, no cloud, and Koegaki never uploads your audio or text."],
+  ];
+  const held = [];
+  for (const [path, heading, sentence] of places) {
+    const runs = listingRuns(html(path), heading);
+    assert.ok(runs.some(({ part }) => part === "body"), `${path} has no "${heading}"`);
+    for (const { part, texts } of runs) {
+      assert.ok(texts.flatMap(sentencesOf).includes(sentence), `${path} "${heading}" (${part}) does not say: "${sentence}"`);
+      held.push(`${path} ${heading} ${part}`);
+    }
+  }
+  assert.deepEqual(held.sort(), [
+    "/ Is my voice really private? body",
+    "/ Is my voice really private? standalone",
+    "/ Private by design body",
+    ...(LINUX_ON ? ["/linux Transcription happens on your computer body"] : []),
+    "/windows Transcription happens on your PC body",
+  ]);
+});
+
+/**
+ * Whether a text promises that dictation as a whole never uses the network. A dictation session can start a
+ * download: on the Mac a session's own preparation joins the voice detector's repair download (KoegakiMacApp.swift,
+ * vad.prepare), and on Windows and Linux a toggle session whose voice detection file fails its check fetches it
+ * again from the mirror and is refused until it is back (english_set.rs session_vad, lib.rs spawn_vad_repair). No
+ * audio or text goes with either, so the site says speech recognition is local (round 13, item 4).
+ */
+const promisesOfflineDictation = (text) =>
+  /\bdictation itself (?:never|makes no|needs no)\b|\bdictation runs entirely offline\b|\bdictation makes no network requests?\b/i.test(text);
+
+test("no page promises that dictation never uses the network; the pages say speech recognition is local", () => {
+  for (const path of ROUTES) {
+    const { body, standalone } = textBlocks(html(path));
+    for (const text of [...body.map((b) => b.text), ...standalone]) {
+      assert.ok(!promisesOfflineDictation(text), `${path} promises that dictation never uses the network: "${text.slice(0, 160)}"`);
+    }
+  }
+  for (const said of [
+    "Dictation itself never touches the network.",
+    "Yes, once it is set up. Dictation itself makes no network requests.",
+    "Dictation itself needs no internet connection at all.",
+    "Once the speech model has downloaded, dictation runs entirely offline.",
+  ]) {
+    assert.ok(promisesOfflineDictation(said), `the refusal passes "${said}"`);
+  }
+  for (const fine of ["Speech recognition itself never touches the network.", "Speech recognition runs on your computer.", "Does dictation really work with no internet at all?"]) {
+    assert.ok(!promisesOfflineDictation(fine), `the refusal refuses "${fine}"`);
   }
 });
 
@@ -1347,15 +1419,60 @@ test("each platform's engine copy names the English model the model index serves
   }
 });
 
-test("a page that promises a one-time model download also says how a new speech model arrives", () => {
-  // Each model downloads once, but an app update that brings a new speech model
-  // downloads it in the background on both platforms, so "downloads once" alone
-  // is not the whole truth.
-  for (const path of ROUTES) {
-    const text = html(path).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
-    if (!/downloads? once|downloaded once|one-time model download/i.test(text)) continue;
-    assert.match(text, /app update brings a new speech model/i, `${path} says a model downloads once and stops there`);
+/**
+ * How a new speech model arrives after an app update. An update can bring one,
+ * which the app then downloads in the background while the current model keeps
+ * working, but not every update leads to a download: on Windows and Linux,
+ * with Multilingual chosen and no previous English set on disk, the app keeps
+ * serving Multilingual and downloads no English set until the person picks
+ * English (Koegaki english_set.rs serve_launch and its test
+ * a_multilingual_launch_never_downloads_english_it_does_not_have). So the site
+ * says the app can download it, in these words wherever it describes the
+ * background download, and the privacy page in its own (round 13, item 3).
+ */
+const SPEECH_UPDATE = "After an app update, the app can download a new version of its speech model in the background, while the current one keeps working.";
+const PRIVACY_SPEECH_UPDATE = "After an app update, the app can download a new version of its speech model.";
+
+/**
+ * What `runs` (runsOf of a page) say about a new speech model after an app
+ * update that is not one of the two reviewed sentences: each such sentence,
+ * found by naming an app update and a speech model, or by the earlier wording,
+ * which promised that every update's model downloads.
+ */
+function speechUpdateProblems(runs) {
+  const problems = [];
+  for (const { texts } of runs) {
+    for (const sentence of texts.flatMap(sentencesOf)) {
+      const names = (/\bapp update\b/i.test(sentence) && /\bspeech model\b/i.test(sentence)) || /\bapp update brings\b/i.test(sentence);
+      if (names && sentence !== SPEECH_UPDATE && sentence !== PRIVACY_SPEECH_UPDATE) problems.push(sentence);
+    }
   }
+  return problems;
+}
+
+test("a page that promises a one-time model download also says a new speech model can arrive after an app update, and no page promises that every update downloads one", () => {
+  // Each model downloads once, but an app update can bring a new speech model,
+  // so "downloads once" alone is not the whole truth.
+  for (const path of ROUTES) {
+    const doc = html(path);
+    assert.deepEqual(speechUpdateProblems(runsOf(doc)), [], `${path} says something unreviewed about the speech model an app update brings`);
+    const text = doc.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    if (!/downloads? once|downloaded once|one-time model download/i.test(text)) continue;
+    assert.ok(
+      text.includes(path === "/privacy" ? PRIVACY_SPEECH_UPDATE : SPEECH_UPDATE),
+      `${path} says a model downloads once and stops there`,
+    );
+  }
+  // The earlier wording, and the reviewed sentence with its "can" taken out, are refused.
+  const runs = (...texts) => [{ part: "body", texts }];
+  for (const said of [
+    "When an app update brings a new speech model, that model downloads once, in the background, while the current one keeps working.",
+    "After an app update, the app downloads a new version of its speech model in the background, while the current one keeps working.",
+    "It also covers the background download of a new speech model when an app update brings one.",
+  ]) {
+    assert.deepEqual(speechUpdateProblems(runs(said)), [said], `the check lets through: ${said}`);
+  }
+  assert.deepEqual(speechUpdateProblems(runs(SPEECH_UPDATE, PRIVACY_SPEECH_UPDATE, "Each model downloads once.")), []);
 });
 
 /**
@@ -1564,8 +1681,22 @@ const NETWORK_LISTINGS = [
   ["/privacy", "The website download"],
   ["/windows", "Does it work without internet?"],
 ];
-/** The hosts the answer for a corporate network names: the model mirror, our releases on GitHub and their asset host, and koegaki.com. */
+/** The hosts the answer for a corporate network names: the model mirror, our releases on GitHub and their asset host, koegaki.com and the licence host. */
 const HOSTS_TO_ALLOW = ["koegaki-models.vishutdhar.workers.dev", "github.com", "release-assets.githubusercontent.com", "koegaki.com", "api.lemonsqueezy.com"];
+/**
+ * The facts the corporate answer states besides its hosts (round 13, items 1, 2 and 4). Recognition is local; the
+ * licence host is reached for a key someone activated, stored or deactivates (a trial with no key reaches it for
+ * none), at launch and every 24 hours (Mac LemonSqueezyLicenseService, Windows and Linux license_service.rs); the
+ * cleanup model is optional, in the privacy page's words; and on a PC without Microsoft's WebView2 runtime the
+ * Windows installer's embedded bootstrapper downloads it from Microsoft (tauri.conf.json webviewInstallMode
+ * embedBootstrapper, docs/windows/LICENSES.md), which is the installer's request, not the installed app's.
+ */
+const CORPORATE_FACTS = [
+  "Speech recognition runs on your computer.",
+  "Koegaki reaches our licensing provider, Lemon Squeezy, at api.lemonsqueezy.com to activate a licence key, to check a stored key at launch and every 24 hours, and to deactivate it.",
+  PRIVACY_CLEANUP,
+  "On a PC without Microsoft's WebView2 runtime, the Windows installer downloads it from Microsoft.",
+];
 /**
  * Whether `text` names `host` whole: not as part of a longer host name, so koegaki.com is not found inside
  * www.koegaki.com and github.com is not found inside another name ending in it (round 12, items 1 and 6).
@@ -1606,19 +1737,24 @@ test("every list of what goes online names the cleanup model download that follo
         assert.ok(at > 0 && /^On first launch, Koegaki downloads its speech model\b/.test(sentences[at - 1]), `${where} does not say, right after the speech model download, that the cleanup model can download on its own (${expected})`);
         continue;
       }
+      if (kind === "hosts") {
+        for (const host of HOSTS_TO_ALLOW) assert.ok(namesHost(run, host), `${where} does not name ${host}, a host the apps reach`);
+        const multilingual = `except the multilingual speech model on ${LINUX_ON ? "Windows and Linux" : "Windows"}, which comes from the releases of the open source sherpa-onnx project on GitHub`;
+        assert.ok(run.includes(multilingual), `${where} does not say: ${multilingual}`);
+        assert.doesNotMatch(run, /\bnowhere else\b/, `${where} says the model files come from one host alone`);
+        // Statements of what an installed copy contacts, and no promise of what a setup needs or what dictation never
+        // does (round 13, items 1, 2 and 4): the cleanup model in the privacy page's words, the licence host for a
+        // stored key, and the one download the Windows installer itself can make.
+        for (const sentence of CORPORATE_FACTS) assert.ok(sentences.includes(sentence), `${where} does not say: "${sentence}"`);
+        assert.doesNotMatch(run, /\bneed(?:s|ed)?\b|\bnetwork requests?\b|\bonce it is set up\b/i, `${where} promises what a setup needs or what dictation never does`);
+        continue;
+      }
       assert.ok(run.includes(CLEANUP_LISTED), `${where} does not say "${CLEANUP_LISTED}" (${expected})`);
       if (path in CLEANUP_NATIVE_ONLY) {
         assert.ok(
           run.includes(`${CLEANUP_LISTED} ${CLEANUP_NATIVE_ONLY[path]}`),
           `${where} names the cleanup model download that follows the speech model without saying a Mac makes it by itself only natively on Apple Silicon (${expected})`,
         );
-      }
-      if (kind === "hosts") {
-        for (const host of HOSTS_TO_ALLOW) assert.ok(namesHost(run, host), `${where} does not name ${host}, a host the apps reach`);
-        const multilingual = `except the multilingual speech model on ${LINUX_ON ? "Windows and Linux" : "Windows"}, which comes from the releases of the open source sherpa-onnx project on GitHub`;
-        assert.ok(run.includes(multilingual), `${where} does not say: ${multilingual}`);
-        assert.doesNotMatch(run, /\bnowhere else\b/, `${where} says the model files come from one host alone`);
-        continue;
       }
       // The app's own checks go online too: for a new app version (each
       // platform's updater) and, once a day, for newer models.
