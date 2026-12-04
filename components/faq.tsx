@@ -5,7 +5,7 @@ import { Reveal } from "./reveal";
 export const FAQS = [
   {
     q: "Is my voice really private?",
-    a: "Yes. The speech model runs entirely on your own machine. No audio and no transcript is ever sent anywhere. There is no account and no server.",
+    a: "Yes. The speech model runs entirely on your own machine. Koegaki never uploads your audio or text. There is no account and no server.",
   },
   {
     q: "What do I need to run it?",

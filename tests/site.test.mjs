@@ -67,6 +67,7 @@ import {
   firstLaunchRecordProblems,
   macDownloadButtons,
 } from "../scripts/check-first-launch-record.mjs";
+import { ASSET_NAME, GITHUB_DOWNLOAD, githubAssetUrl } from "../scripts/release-assets.mjs";
 import { ARCHIVE_DOWNLOAD, ARCHIVE_REDIRECT_STATUS, ARCHIVE_TAG, WINDOWS_ARCHIVE, archiveAssetUrl, archiveEntry } from "../scripts/windows-archive.mjs";
 
 /** True in the run on the fixture build (see the top of this file). */
@@ -305,7 +306,10 @@ const STORE_CLEANUP_BY_CHOICE = "the first cleanup model download starts only wh
  * item 1). Once the cleanup model is installed, Home can offer an update to it (HomeView, Update model, updateModel),
  * which the network section says (round 10, item 2).
  */
-const STORE_ASK_SENTENCE = "A new install asks before its first speech model download: it shows the size, and while the question waits, it requests no speech model file until you choose Download on the Home screen or pick a speech model in Settings.";
+// A first launch that finds a speech model in the cache, the old v3 set included, counts as an install that is not
+// asked (FluidAudioTranscriber.servesWithoutDownload, FirstDownloadQuestion.atLaunch), so the sentence names the new
+// install with no speech model on the Mac (round 12, item 3).
+const STORE_ASK_SENTENCE = "A new install with no speech model on the Mac asks before its first speech model download: it shows the size, and while the question waits, it requests no speech model file until you choose Download on the Home screen or pick a speech model in Settings.";
 const STORE_CLEANUP_SENTENCE = `On an install that was asked, ${STORE_CLEANUP_BY_CHOICE}.`;
 
 /**
@@ -338,7 +342,10 @@ function privacySections() {
       // Linux); only an installed cleanup model is ever offered (ModelUpdateCheck.updatableSets).
       "Each app also fetches the model index from koegaki.com at launch and every 24 hours while it runs.",
       "It can offer an update to a cleanup model you have installed, and that update downloads only when you choose it.",
-      "When an app update brings a new version of the speech model you use, the app downloads it by itself.",
+      // "Can": the Multilingual model on Windows and Linux keeps the verified set on disk and never downloads a new
+      // revision by itself (model_swap.rs, verified_on_disk; round 12, item 2). No "in the background": a page that
+      // describes the background download says when it waits, and this page names no wait.
+      "After an app update, the app can download a new version of its speech model.",
       // A plain GET in each case (ModelIndexFetch on an ephemeral session; the model provisioner); the server it
       // reaches, our Cloudflare mirror, GitHub or koegaki.com, sees the connection's IP address (round 9, item 3).
       "These requests hold no identifier, audio or text.",
@@ -436,10 +443,18 @@ test("no page says the text never leaves the computer", () => {
   // The dictated text can go to the system clipboard, which macOS and Windows can share with other devices, so
   // a page says Koegaki never uploads it instead (the comparison pages' "where" row said "audio and text never
   // leave it", round 8, item 2).
+  // The same claim in other words, each once on a page (round 12, item 4): a short list of the sentences found.
+  const saidOtherwise = [
+    "Your audio and your text stay on your machine",
+    "No audio and no transcript is ever sent anywhere",
+    "no audio or text ever leaves your machine",
+    "Nothing you say leaves your computer",
+  ];
   for (const path of ROUTES) {
     const { body, standalone } = textBlocks(html(path));
     for (const text of [...body.map((b) => b.text), ...standalone]) {
       for (const sentence of sentencesOf(text)) assert.ok(!claimsTextNeverLeaves(sentence), `${path} says the text never leaves: "${sentence}"`);
+      for (const claim of saidOtherwise) assert.ok(!text.includes(claim), `${path} says the text never leaves: "${claim}"`);
     }
   }
   // Its own cases: the subject of the claim decides.
@@ -482,7 +497,8 @@ test("the first launch check reads every Mac download button, its record's disk 
   const records = Object.fromEntries(["1.13.9", "1.13.11", "1.13.14", "1.13.15", "1.13.16", "1.13.17"].map((v) => [v, record(v)]));
   records["1.15.5"] = { version: "1.15.5", artifacts: { exe: { url: "x" }, deb: { url: "y" } } };
   records["1.13.12"] = { ...record("1.13.12"), version: "1.13.13" };
-  const facts = { "1.13.9": "downloads", "1.13.11": "downloads", "1.13.12": "downloads", "1.13.14": "asks", "1.13.15": "downloads", "1.13.17": "sometimes" };
+  records["1.13.18"] = { version: "1.13.18", artifacts: { dmg: { url: link("1.13.18", "1.15.5") } } };
+  const facts = { "1.13.9": "downloads", "1.13.11": "downloads", "1.13.12": "downloads", "1.13.14": "asks", "1.13.15": "downloads", "1.13.17": "sometimes", "1.13.18": "downloads" };
   const problemsAt = (home, copy) => firstLaunchRecordProblems(home, (version) => records[version], facts, copy);
   for (const [what, home, copy, expected] of [
     ["1.13.11, which downloads, for copy written for a Mac that downloads", four(link("1.13.11")), "downloads", []],
@@ -496,10 +512,11 @@ test("the first launch check reads every Mac download button, its record's disk 
     ["one Mac button of four linking elsewhere", page(button(link("1.13.11")), button(link("1.13.11")), button(link("1.13.11")), button("https://example.com/")), "downloads", [/links https:\/\/example\.com\/, which is not a Koegaki disk image/]],
     ["two Mac disk images", page(button(link("1.13.11")), button(link("1.13.14"))), "downloads", [/link 2 different disk images/]],
     ["the right first button and a second on another host with the same file name", page(button(link("1.13.11")), button("https://example.com/releases/download/v1.13.11/Koegaki-1.13.11.dmg")), "downloads", [/link 2 different disk images/]],
-    ["a query on the offered link", page(button(`${link("1.13.11")}?different=1`)), "downloads", [/1\.13\.11\.dmg\?different=1, is not the disk image releases\/1\.13\.11\.json names/]],
-    ["a fragment on the offered link", page(button(`${link("1.13.11")}#top`)), "downloads", [/1\.13\.11\.dmg#top, is not the disk image/]],
-    ["a disk image under another release's folder", page(button(link("1.13.11", "1.15.5"))), "downloads", [/v1\.15\.5\/Koegaki-1\.13\.11\.dmg, is not the disk image releases\/1\.13\.11\.json names, .*v1\.13\.11\/Koegaki-1\.13\.11\.dmg/]],
-    ["a disk image on another host", page(button("https://koegaki.com/Koegaki-1.13.11.dmg")), "downloads", [/is not the disk image releases\/1\.13\.11\.json names/]],
+    ["a query on the offered link", page(button(`${link("1.13.11")}?different=1`)), "downloads", [/1\.13\.11\.dmg\?different=1, is not the GitHub release asset of 1\.13\.11/]],
+    ["a fragment on the offered link", page(button(`${link("1.13.11")}#top`)), "downloads", [/1\.13\.11\.dmg#top, is not the GitHub release asset of 1\.13\.11/]],
+    ["a disk image under another release's folder", page(button(link("1.13.11", "1.15.5"))), "downloads", [/v1\.15\.5\/Koegaki-1\.13\.11\.dmg, is not the GitHub release asset of 1\.13\.11, .*v1\.13\.11\/Koegaki-1\.13\.11\.dmg/]],
+    ["a disk image on another host", page(button("https://koegaki.com/Koegaki-1.13.11.dmg")), "downloads", [/is not the GitHub release asset of 1\.13\.11/]],
+    ["a disk image under another release's folder that its record names too", page(button(link("1.13.18", "1.15.5"))), "downloads", [/v1\.15\.5\/Koegaki-1\.13\.18\.dmg, is not the GitHub release asset of 1\.13\.18/]],
     ["a record naming another version", page(button(link("1.13.12"))), "downloads", [/releases\/1\.13\.12\.json names version "1\.13\.13", not 1\.13\.12/]],
     ["a release with no disk image", page(button(link("1.15.5"))), "downloads", [/releases\/1\.15\.5\.json names no disk image/]],
     ["a version with no record", page(button(link("1.13.20"))), "downloads", [/releases\/1\.13\.20\.json is missing/]],
@@ -1505,7 +1522,9 @@ const PRIVACY_CLEANUP = "Once the speech model is ready, the cleanup model can d
 function cleanupChoiceProblem(path, part, run, afterStoreHeading) {
   const storeSection = path === "/privacy" && part === "body" && afterStoreHeading;
   const held = storeSection ? run.replace(STORE_CLEANUP_BY_CHOICE, "") : run;
-  return /cleanup model downloads? only when you choose|downloads? the cleanup model only when you choose|cleanup model download starts only when you choose|cleanup model you turned on/i.test(held)
+  // Statements about downloading only: "the cleanup model you turned on" says nothing about when its files download
+  // (round 12, item 7).
+  return /cleanup model downloads? only when you choose|downloads? the cleanup model only when you choose|cleanup model download starts only when you choose/i.test(held)
     ? `${path} ${part} says the cleanup model waits to be chosen: "${run.slice(0, 200)}"`
     : null;
 }
@@ -1546,7 +1565,12 @@ const NETWORK_LISTINGS = [
   ["/windows", "Does it work without internet?"],
 ];
 /** The hosts the answer for a corporate network names: the model mirror, our releases on GitHub and their asset host, and koegaki.com. */
-const HOSTS_TO_ALLOW = ["koegaki-models.vishutdhar.workers.dev", "github.com", "release-assets.githubusercontent.com", "koegaki.com"];
+const HOSTS_TO_ALLOW = ["koegaki-models.vishutdhar.workers.dev", "github.com", "release-assets.githubusercontent.com", "koegaki.com", "api.lemonsqueezy.com"];
+/**
+ * Whether `text` names `host` whole: not as part of a longer host name, so koegaki.com is not found inside
+ * www.koegaki.com and github.com is not found inside another name ending in it (round 12, items 1 and 6).
+ */
+const namesHost = (text, host) => new RegExp(String.raw`(?<![\w.-])${host.replaceAll(".", "\\.")}(?![\w-]|\.\w)`).test(text);
 /** The pages about Windows or Linux alone, where the cleanup model downloads by itself whatever a Mac does (lib.rs, after speech is ready). */
 const WINDOWS_LINUX_ROUTES = ["/windows", "/linux"];
 /** Whether the refusal of "the cleanup model waits to be chosen" applies to `path` while the copy says a new Mac `copy`. */
@@ -1590,7 +1614,9 @@ test("every list of what goes online names the cleanup model download that follo
         );
       }
       if (kind === "hosts") {
-        for (const host of HOSTS_TO_ALLOW) assert.ok(run.includes(host), `${where} does not name ${host}, a host the apps reach`);
+        for (const host of HOSTS_TO_ALLOW) assert.ok(namesHost(run, host), `${where} does not name ${host}, a host the apps reach`);
+        const multilingual = `except the multilingual speech model on ${LINUX_ON ? "Windows and Linux" : "Windows"}, which comes from the releases of the open source sherpa-onnx project on GitHub`;
+        assert.ok(run.includes(multilingual), `${where} does not say: ${multilingual}`);
         assert.doesNotMatch(run, /\bnowhere else\b/, `${where} says the model files come from one host alone`);
         continue;
       }
@@ -1641,10 +1667,14 @@ test("every list of what goes online names the cleanup model download that follo
     ["/privacy", "standalone", STORE_CLEANUP_SENTENCE, true, "in the privacy page's meta or JSON-LD"],
     ["/privacy", "body", `${STORE_CLEANUP_SENTENCE} The cleanup model downloads only when you choose it.`, true, "as a second claim in the store section"],
     ["/privacy", "body", `${STORE_CLEANUP_SENTENCE} And ${STORE_CLEANUP_BY_CHOICE}.`, true, "said twice in the store section"],
-    ["/privacy", "body", `${STORE_CLEANUP_SENTENCE} Clean uses the cleanup model you turned on.`, true, "beside the turned on wording in the store section"],
   ]) {
     assert.ok(cleanupChoiceProblem(path, part, run, afterStoreHeading), `the hold lets the cleanup model wait to be chosen ${where}`);
   }
+  // namesHost's own cases: a host is named whole.
+  assert.ok(namesHost("allow koegaki.com, and", "koegaki.com") && namesHost("from koegaki.com.", "koegaki.com"));
+  assert.ok(!namesHost("allow www.koegaki.com", "koegaki.com") && !namesHost("allow koegaki.com.example", "koegaki.com"));
+  // A sentence about turning cleanup on says nothing about when its files download, and passes anywhere.
+  assert.equal(cleanupChoiceProblem("/mac", "body", "Clean uses the cleanup model you turned on.", false), null, "the hold refuses a sentence about turning cleanup on");
   // The walk's own cases, on a page made with the privacy page's structure: the exception reaches the one
   // run right after the store heading, all of that section's paragraphs, and no run above or below it; it
   // opens only under that heading's exact words, never at the start of a page, and only on the privacy page.
@@ -2115,20 +2145,12 @@ const RELEASES = new URL("../releases/", import.meta.url);
 const FIXTURE_RELEASES = new URL("fixtures/linux-release/", import.meta.url);
 /** Whether the record of `version` is the fixture's, in the fixture run. */
 const fromFixture = (version) => LINUX_FIXTURE && existsSync(new URL(`${version}.json`, FIXTURE_RELEASES));
-const GITHUB_DOWNLOAD = "https://github.com/vishutdhar/koegaki-releases/releases/download";
 /** The namespace of Sparkle's appcast elements and attributes, whatever prefix a feed binds it to. */
 const SPARKLE_NS = "http://www.andymatuschak.org/xml-namespaces/sparkle";
 /** The Vercel Blob host the disk images and the updater's installers through 1.9.0 were served from. */
 const BLOB_HOST = "npdal36mxz3kcwxv.public.blob.vercel-storage.com";
-const ASSET_NAME = {
-  dmg: (version) => `Koegaki-${version}.dmg`,
-  exe: (version) => `Koegaki-${version}-setup.exe`,
-  deb: (version) => `Koegaki-${version}-amd64.deb`,
-};
 /** What each kind of asset is called in a problem. */
 const ASSET_WORD = { dmg: "disk image", exe: "installer", deb: "deb package" };
-/** The one url a GitHub release asset of this version and kind ("dmg", "exe" or "deb") is served from. */
-const githubAssetUrl = (version, kind) => `${GITHUB_DOWNLOAD}/v${version}/${ASSET_NAME[kind](version)}`;
 /**
  * The fields of each artifact, as the publishing tool writes them (Koegaki
  * Tools/publish-release.sh, spec 2026-10-13-publish-tool-linux-and-windows-only

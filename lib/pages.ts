@@ -1,4 +1,4 @@
-import { ifLinux, lastModified, LINUX_COPY_DATE, LINUX_RELEASE, SITE, type LinuxRelease } from "./site";
+import { ifLinux, lastModified, LINUX_RELEASE, SITE, type LinuxRelease } from "./site";
 import type { ProseSection } from "@/components/subpage/prose";
 import type { FaqItem } from "@/components/faq";
 
@@ -95,7 +95,7 @@ function linuxPage(release: LinuxRelease): LandingPage {
     path: "/linux",
     linkLabel: "Dictation for Linux",
     operatingSystem: "Debian 12 or later, Ubuntu 22.04 or later",
-    lastModified: LINUX_COPY_DATE,
+    lastModified: lastModified("2026-12-04"),
     name: "Koegaki for Linux",
     title: "Dictation app for Linux that runs on your own machine",
     description: `Private dictation for Debian and Ubuntu. Hold a key, speak, and the text lands in the app you were using. Recognition runs on your computer. ${price} one-time.`,
@@ -153,7 +153,7 @@ function linuxPage(release: LinuxRelease): LandingPage {
       {
         heading: "Transcription happens on your computer",
         paragraphs: [
-          `Koegaki transcribes with ${SITE.linuxEngine}. The model downloads once on first launch, and from then on dictation works with no internet connection at all. When an app update brings a new speech model, that model downloads once, in the background, while the current one keeps working. ${LINUX_WAIT} Your audio and your text stay on your machine. Nothing is uploaded and there is no server on our side to upload to.`,
+          `Koegaki transcribes with ${SITE.linuxEngine}. The model downloads once on first launch, and from then on dictation works with no internet connection at all. When an app update brings a new speech model, that model downloads once, in the background, while the current one keeps working. ${LINUX_WAIT} Koegaki never uploads your audio or text. Nothing is uploaded and there is no server on our side to upload to.`,
           "A multilingual speech model and an optional cleanup model are separate downloads, and they run on your computer too.",
         ],
       },
@@ -292,7 +292,7 @@ export const LANDING_PAGES: LandingPage[] = [
     path: "/windows",
     linkLabel: "Dictation for Windows",
     operatingSystem: "Windows 10, Windows 11",
-    lastModified: lastModified("2026-10-17"),
+    lastModified: lastModified("2026-12-04"),
     name: "Koegaki for Windows",
     title: "Dictation software for Windows that works offline",
     description: `Private dictation for Windows 10 and 11. Hold a key, speak, and the text lands in almost any program. Recognition runs on your PC, not the cloud. ${price} one-time.`,
@@ -310,7 +310,7 @@ export const LANDING_PAGES: LandingPage[] = [
       {
         heading: "Transcription happens on your PC",
         paragraphs: [
-          `Koegaki transcribes with ${SITE.windowsEngine}. The model downloads once on first launch, and from then on dictation works with no internet connection at all. When an app update brings a new speech model, that model downloads once, in the background, while the current one keeps working. That background download waits while your PC is on a connection Windows treats as metered, such as a cellular link or a network you have set as metered, which you can do for a phone hotspot. Your audio and your text stay on your machine. Nothing is uploaded and there is no server on our side to upload to.`,
+          `Koegaki transcribes with ${SITE.windowsEngine}. The model downloads once on first launch, and from then on dictation works with no internet connection at all. When an app update brings a new speech model, that model downloads once, in the background, while the current one keeps working. That background download waits while your PC is on a connection Windows treats as metered, such as a cellular link or a network you have set as metered, which you can do for a phone hotspot. Koegaki never uploads your audio or text. Nothing is uploaded and there is no server on our side to upload to.`,
           "The voice typing built into Windows sends your speech to Microsoft's servers to be recognised. Koegaki does the recognition locally, which is why it can be used on documents you would never paste into a website. A multilingual speech model and an optional cleanup model are separate downloads, and they run on your PC too.",
         ],
       },
@@ -368,7 +368,7 @@ export const LANDING_PAGES: LandingPage[] = [
       "macOS 14.0 or later, Windows 10, Windows 11, Debian 12 or later, Ubuntu 22.04 or later",
       "macOS 14.0 or later, Windows 10, Windows 11",
     ),
-    lastModified: lastModified("2026-12-02"),
+    lastModified: lastModified("2026-12-04"),
     name: "Offline dictation",
     title: ifLinux("Offline dictation software for Mac, Windows and Linux", "Offline dictation software for Mac and Windows"),
     description: `Dictation that works with no internet connection. The speech model runs on your ${ifLinux("own computer", "Mac or PC")}, so it keeps working on a plane or behind a firewall. ${price} one-time.`,
@@ -420,7 +420,7 @@ export const LANDING_PAGES: LandingPage[] = [
       },
       {
         q: "Can I use it in a corporate environment that blocks unknown services?",
-        a: `Yes, once it is set up. Dictation itself makes no network requests. Activating a licence key, the speech model download on first launch and the cleanup model download that follows it (on a Mac, only when the app runs natively on Apple Silicon) need the network, so those hosts must be allowed once. The app connects out only for licence activation and licence checks with Lemon Squeezy (our licensing provider), version and model checks with koegaki.com, and downloads of models and app updates. Model files come from our model mirror at koegaki-models.vishutdhar.workers.dev or from our releases on GitHub, which github.com serves from release-assets.githubusercontent.com, except the multilingual speech model on ${ifLinux("Windows and Linux", "Windows")}, which comes from the releases of the open source sherpa-onnx project on GitHub. App updates come from our releases on GitHub too. None of these carry audio or text.`,
+        a: `Yes, once it is set up. Dictation itself makes no network requests. Setting it up needs the speech model download on first launch and the cleanup model download that follows it (on a Mac, only when the app runs natively on Apple Silicon). Model files come from our model mirror at koegaki-models.vishutdhar.workers.dev or from our releases on GitHub, which github.com serves from release-assets.githubusercontent.com, except the multilingual speech model on ${ifLinux("Windows and Linux", "Windows")}, which comes from the releases of the open source sherpa-onnx project on GitHub. Those hosts are needed for the first downloads and again for model and app updates, which come from the same places. Two more hosts stay needed while the app runs: api.lemonsqueezy.com, where our licensing provider, Lemon Squeezy, activates a licence key, checks it at launch and every 24 hours, and deactivates it, and koegaki.com, for version and model checks. None of these carry audio or text.`,
       },
       {
         q: "Is there a word limit?",

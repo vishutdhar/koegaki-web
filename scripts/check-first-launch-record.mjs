@@ -21,6 +21,7 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { githubAssetUrl } from "./release-assets.mjs";
 
 /**
  * What the site's copy says a new Mac does on first launch with the website
@@ -88,6 +89,11 @@ export function firstLaunchRecordProblems(home, readRecord, facts, copy = SITE_C
   const links = [...new Set(buttons.map(({ url }) => url))];
   if (links.length !== 1) return [`the home page's Mac download buttons link ${links.length} different disk images (${links.join(", ")}): every one must link the same`];
   const [{ url, version }] = buttons;
+  // The canonical asset path, the rule the site tests hold every release link to (scripts/release-assets.mjs): the
+  // release folder's version is the file name's, on GitHub, so a disk image under another release's folder fails
+  // even where its record names the same link.
+  const canonical = githubAssetUrl(version, "dmg");
+  if (url !== canonical) return [`the Mac download the site offers, ${url}, is not the GitHub release asset of ${version}, ${canonical}`];
   const record = readRecord(version);
   if (!record) return [`releases/${version}.json is missing: the Mac download the site offers, ${url}, has no release record`];
   if (record.version !== version) return [`releases/${version}.json names version ${JSON.stringify(record.version)}, not ${version}, the version the Mac download the site offers names (${url})`];

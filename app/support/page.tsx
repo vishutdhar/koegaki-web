@@ -29,7 +29,7 @@ export default function SupportPage() {
           </h1>
           <p className="mt-4 text-muted">
             {SITE.name} turns your voice into text on your computer: hold your shortcut, speak, and the words
-            appear where you are typing. Nothing you say leaves your computer.
+            appear where you are typing. {SITE.name}{" "}never uploads your audio or text.
           </p>
           <p className="mt-4 text-muted">
             Questions, problems or ideas: write to{" "}

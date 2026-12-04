@@ -75,10 +75,10 @@ export default function PrivacyPage() {
                     speech model on Windows and Linux, which comes from the releases of the open source
                     sherpa-onnx project on GitHub. Each app also fetches the model index from koegaki.com at
                     launch and every 24 hours while it runs. It can offer an update to a cleanup model you
-                    have installed, and that update downloads only when you choose it. When an app update
-                    brings a new version of the speech model you use, the app downloads it by itself. These
-                    requests hold no identifier, audio or text. Like any web request, the server each one
-                    reaches sees your IP address.
+                    have installed, and that update downloads only when you choose it. After an app update,
+                    the app can download a new version of its speech model. These requests hold no
+                    identifier, audio or text. Like any web request, the server each one reaches sees your IP
+                    address.
                   </>,
                   <>
                     Dictation itself needs no internet connection at all. Model files come from our model
@@ -86,10 +86,9 @@ export default function PrivacyPage() {
                     speech model on Windows, which comes from the releases of the open source sherpa-onnx
                     project on GitHub. Each app also fetches the model index from koegaki.com at launch and
                     every 24 hours while it runs. It can offer an update to a cleanup model you have
-                    installed, and that update downloads only when you choose it. When an app update brings
-                    a new version of the speech model you use, the app downloads it by itself. These requests
-                    hold no identifier, audio or text. Like any web request, the server each one reaches
-                    sees your IP address.
+                    installed, and that update downloads only when you choose it. After an app update, the app
+                    can download a new version of its speech model. These requests hold no identifier, audio
+                    or text. Like any web request, the server each one reaches sees your IP address.
                   </>,
                 )}
               </p>
@@ -140,7 +139,8 @@ export default function PrivacyPage() {
                 price and whether you have bought it, the app asks Apple through the App Store. There is
                 no license key, so the app makes no license check. Its updates come from the Mac App
                 Store, so it never checks koegaki.com for new versions and never downloads an app package.
-                A new install asks before its first speech model download: it shows the size, and while
+                A new install with no speech model on the Mac asks before its first speech model download:
+                it shows the size, and while
                 the question waits, it requests no speech model file until you choose Download on the Home
                 screen or pick a speech model in Settings. On an install that was asked, the first cleanup
                 model download starts only when you choose it in Settings. Beyond the requests this page
