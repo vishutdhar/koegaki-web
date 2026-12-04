@@ -185,8 +185,54 @@ function mainText(doc) {
   return pageText(m[0]);
 }
 
-/** The support page's paragraph on what Koegaki does, for both editions (round 13, the support page item). */
-const SUPPORT_WHAT_IT_DOES = `${SITE.name} turns your voice into text on your computer: hold your shortcut and speak. In almost every app, the website download puts the words where you are typing. The Mac App Store edition copies them, and you paste with Command V. ${SITE.name} never uploads your audio or text.`;
+/**
+ * The first launch download, said the same way on every page that says it: a copy downloads the speech model only
+ * when it finds no usable one in its own folder (the Mac editions keep separate folders, FluidAudioTranscriber looks
+ * only in its own; Windows and Linux load a cached set, english_set.rs serve_english), so a reinstall can skip the
+ * download and the website download does not reuse the store edition's model (round 15, item 1).
+ */
+const FIRST_LAUNCH = `On first launch, ${SITE.name} downloads the speech model if this copy cannot find a usable one`;
+const FIRST_LAUNCH_SENTENCE = `${FIRST_LAUNCH}.`;
+/** Where each platform page says it, in its transcription section, followed by what holds from then on. */
+const FIRST_LAUNCH_SAID = [
+  ["/mac", "The speech model runs on your Mac", `${FIRST_LAUNCH}, and after that speech recognition works with the network cable unplugged.`],
+  ["/windows", "Transcription happens on your PC", `${FIRST_LAUNCH}, and from then on speech recognition works with no internet connection at all.`],
+  ["/offline-dictation", "Why most dictation stops working offline", `${FIRST_LAUNCH}, and from then on the app never needs the network to turn speech into text.`],
+];
+/** The unconditional forms the pages used, refused on every page. */
+const unconditionalFirstLaunch = (text) => /\b(?:speech )?model (?:downloads|is downloaded) once,? on first launch\b|\bunless it is already on your computer\b/i.test(text);
+
+test("every page that says the speech model downloads on first launch says a copy does so only when it finds no usable one", () => {
+  const places = LINUX_ON ? [...FIRST_LAUNCH_SAID, ["/linux", "Transcription happens on your computer", FIRST_LAUNCH_SAID[1][2]]] : FIRST_LAUNCH_SAID;
+  for (const [path, heading, sentence] of places) {
+    const runs = listingRuns(html(path), heading);
+    assert.ok(runs.some(({ part }) => part === "body"), `${path} has no "${heading}"`);
+    for (const { part, texts } of runs) assert.ok(texts.flatMap(sentencesOf).includes(sentence), `${path} "${heading}" (${part}) does not say: "${sentence}"`);
+  }
+  for (const path of ROUTES) {
+    const { body, standalone } = textBlocks(html(path));
+    for (const text of [...body.map((b) => b.text), ...standalone]) {
+      assert.ok(!unconditionalFirstLaunch(text), `${path} says the model always downloads on first launch: "${text.slice(0, 160)}"`);
+    }
+  }
+  for (const said of [
+    "The model downloads once, on first launch, and after that speech recognition works with the network cable unplugged.",
+    "The model downloads once on first launch, and from then on speech recognition works with no internet connection at all.",
+    "The speech model is downloaded once, on first launch, and from then on the app never needs the network to turn speech into text.",
+    "On first launch, Koegaki downloads its speech model, unless it is already on your computer, so dictation can then run offline.",
+  ]) {
+    assert.ok(unconditionalFirstLaunch(said), `the refusal passes "${said}"`);
+  }
+  assert.ok(!unconditionalFirstLaunch(`${FIRST_LAUNCH_SENTENCE} Each model downloads once.`));
+});
+
+/**
+ * The support page's paragraph on what Koegaki does, for both editions (round 13, the support page item). The website
+ * download says when the words are on the clipboard instead (Linux without paste access, a Windows program run as
+ * administrator, an app that refuses the paste on a Mac), so the paragraph says to paste them then; the Windows notice
+ * names no shortcut, so the paragraph names none for the website download (round 15, item 4).
+ */
+const SUPPORT_WHAT_IT_DOES = `Hold your shortcut and speak, and ${SITE.name} transcribes it on your computer. In almost every app, the website download puts the words where you are typing; if it says they are on your clipboard, paste them. The Mac App Store edition copies them; paste with Command V. ${SITE.name} never uploads your audio or text.`;
 
 test("the support page is the App Store listing's support URL: short, what the app does, the support email, the privacy link, no price and no link to the pricing section or a checkout", () => {
   // The Mac App Store listing names https://koegaki.com/support as its support URL
@@ -364,9 +410,10 @@ function privacySections() {
     "The website download": [
       `${SITE.name} from koegaki.com, for ${platforms}, uses the network for a few more things.`,
       // True while the record of the offered Mac download says "downloads" (scripts/check-first-launch-record.mjs).
-      // A model already in the shared cache is used, not downloaded again (round 11, item 4); the fact still describes a
-      // fresh Mac with no model.
-      `On first launch, ${SITE.name} downloads its speech model, unless it is already on your computer, so dictation can then run offline.`,
+      // A copy that finds a usable model in its own folder uses it (round 11, item 4); each copy looks only in its own
+      // folder, so the website download does not see a model the Mac App Store edition holds, and a reinstall can find
+      // its old one (round 15, item 1). The fact still describes a fresh Mac with no model.
+      FIRST_LAUNCH_SENTENCE,
       PRIVACY_CLEANUP,
       // The computer's name is the instance name at activation: Host.current().localizedName on the Mac, the
       // DNS host name on Windows, the host name on Linux; later checks send the key and the instance ID.
@@ -1730,8 +1777,10 @@ const CORPORATE_FACTS = [
   // The hosts are the website download's: the Mac App Store edition asks Apple for its price and purchase, gets its
   // updates from the App Store and holds no Lemon Squeezy key, and the privacy page says what it sends (round 14,
   // item 3).
-  "An installed copy of the website download contacts these hosts, and none of its requests carry audio or text.",
-  "It reaches our licensing provider, Lemon Squeezy, at api.lemonsqueezy.com to activate a licence key, to check a stored key at launch and every 24 hours, and to deactivate it.",
+  // Activation sends the key and a device name (the instance name), so the answer promises no text at all only of
+  // dictated audio and transcripts, as the privacy page does (round 15, item 2).
+  "An installed copy of the website download contacts these hosts, and none of its requests carry dictated audio or transcripts.",
+  "It reaches our licensing provider, Lemon Squeezy, at api.lemonsqueezy.com to activate a licence key, to check a stored key at launch and every 24 hours, and to deactivate it; at activation it sends the key and a device name, normally your computer's name.",
   PRIVACY_CLEANUP,
   "On a PC without Microsoft's WebView2 runtime, the Windows installer downloads it from Microsoft.",
   "The privacy page describes the Mac App Store edition.",
@@ -1780,7 +1829,7 @@ test("every list of what goes online names the cleanup model download that follo
       const sentences = texts.flatMap(sentencesOf);
       if (path === "/privacy") {
         const at = sentences.indexOf(PRIVACY_CLEANUP);
-        assert.ok(at > 0 && /^On first launch, Koegaki downloads its speech model\b/.test(sentences[at - 1]), `${where} does not say, right after the speech model download, that the cleanup model can download on its own (${expected})`);
+        assert.ok(at > 0 && sentences[at - 1] === FIRST_LAUNCH_SENTENCE, `${where} does not say, right after the speech model download, that the cleanup model can download on its own (${expected})`);
         continue;
       }
       if (kind === "hosts") {
@@ -1807,6 +1856,8 @@ test("every list of what goes online names the cleanup model download that follo
       assert.match(run, /\bcheck (?:with koegaki\.com )?for (?:a )?new app versions?\b/, `${where} lists what goes online without the check for a new app version`);
       assert.match(run, /\bdaily check for (?:new app versions and )?newer models\b/, `${where} lists what goes online without the daily check for newer models`);
       assert.ok(run.includes(UPDATES_LISTED), `${where} does not list "${UPDATES_LISTED}"`);
+      // Deactivating a computer is a request of its own, with the key and the activation's ID (round 15, item 3).
+      assert.match(run, /\bactivating or deactivating a licen[cs]e key\b/, `${where} lists the licence key's activation without its deactivation`);
       assert.doesNotMatch(run, /\b(?:an )?(?:app )?updates? (?:or a model )?when you choose\b/i, `${where} says an app update waits to be chosen`);
       const at = sentences.indexOf(CLEANUP_WAIT);
       assert.ok(at > 0 && WAIT_CLAIMS.includes(sentences[at - 1]), `${where} does not say, right after the wait, that the cleanup model download waits the same way`);
@@ -1819,7 +1870,9 @@ test("every list of what goes online names the cleanup model download that follo
     const runs = runsOf(html(path));
     for (const { texts } of runs) {
       const run = texts.join(" ");
-      const lists = /the speech model download on first launch|On first launch, Koegaki downloads its speech model/.test(run);
+      // The first launch sentence alone is the platform pages' transcription prose too; with the cleanup sentence right
+      // after it, it is a list of what goes online, as on the privacy page.
+      const lists = run.includes("the speech model download on first launch") || run.includes(`${FIRST_LAUNCH_SENTENCE} ${PRIVACY_CLEANUP}`);
       assert.ok(listed.has(run) || !lists, `${path} lists what goes online outside NETWORK_LISTINGS: "${run.slice(0, 120)}"`);
     }
     if (cleanupChoiceApplies(path, SITE_COPY_FIRST_LAUNCH)) assert.deepEqual(cleanupChoiceProblems(path, runs), []);

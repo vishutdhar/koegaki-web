@@ -28,9 +28,10 @@ export default function SupportPage() {
             Help with {SITE.name}.
           </h1>
           <p className="mt-4 text-muted">
-            {SITE.name}{" "}turns your voice into text on your computer: hold your shortcut and speak. In almost
-            every app, the website download puts the words where you are typing. The Mac App Store edition
-            copies them, and you paste with Command V. {SITE.name}{" "}never uploads your audio or text.
+            Hold your shortcut and speak, and {SITE.name}{" "}transcribes it on your computer. In almost every
+            app, the website download puts the words where you are typing; if it says they are on your
+            clipboard, paste them. The Mac App Store edition copies them; paste with Command V.{" "}
+            {SITE.name}{" "}never uploads your audio or text.
           </p>
           <p className="mt-4 text-muted">
             Questions, problems or ideas: write to{" "}

@@ -102,8 +102,8 @@ export default function PrivacyPage() {
                 {ifLinux(
                   <>
                     {SITE.name}{" "}from koegaki.com, for Mac, Windows and Linux, uses the network for a few
-                    more things. On first launch, {SITE.name}{" "}downloads its speech model, unless it is
-                    already on your computer, so dictation can then run offline. Once the speech model is
+                    more things. On first launch, {SITE.name}{" "}downloads the speech model if this copy
+                    cannot find a usable one. Once the speech model is
                     ready, the cleanup model can download on its own, and cleanup stays off until you turn
                     it on. The app verifies your license key with our licensing provider, Lemon Squeezy: at
                     activation it sends the key and a device name, normally your computer&apos;s name, and
@@ -114,8 +114,8 @@ export default function PrivacyPage() {
                   </>,
                   <>
                     {SITE.name}{" "}from koegaki.com, for Mac and Windows, uses the network for a few
-                    more things. On first launch, {SITE.name}{" "}downloads its speech model, unless it is
-                    already on your computer, so dictation can then run offline. Once the speech model is
+                    more things. On first launch, {SITE.name}{" "}downloads the speech model if this copy
+                    cannot find a usable one. Once the speech model is
                     ready, the cleanup model can download on its own, and cleanup stays off until you turn
                     it on. The app verifies your license key with our licensing provider, Lemon Squeezy: at
                     activation it sends the key and a device name, normally your computer&apos;s name, and
