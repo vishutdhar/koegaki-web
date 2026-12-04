@@ -29,7 +29,7 @@ const price = `$${SITE.priceUSD} one-time`;
 const trial = `${SITE.trialDays}-day free trial`;
 
 const koegakiCommon = {
-  where: "On your own computer. The speech model runs locally; audio and text never leave it.",
+  where: "On your own computer. The speech model runs locally, and Koegaki never uploads your audio or text.",
   account: "None. No sign-up, no login.",
   price: `${price}, ${trial}. Every feature included, free updates for life.`,
   platforms: ifLinux(
@@ -38,7 +38,7 @@ const koegakiCommon = {
   ),
   trigger: "Hold a shortcut you choose (push-to-talk), or toggle with one press.",
   vocab: "Custom words in Latin, Greek or Cyrillic letters, spelled your way when Koegaki hears them split, hyphenated or with a different apostrophe, though a lone lowercase letter, as in “x code”, usually stays a word of its own. With the English speech model, the default, custom words also help Koegaki hear your names and terms, not just spell them: words on your list are recognised more often, and they still never leave your computer. Replacements turn a phrase you say into the text you choose.",
-  offline: "Yes. Once the speech model has downloaded, dictation needs no network.",
+  offline: "Yes. Once the speech model has downloaded, speech recognition needs no network.",
 };
 
 /**
@@ -61,7 +61,7 @@ export const COMPARISONS: Comparison[] = [
     lede:
       "Both apps can transcribe on your own machine. The differences are what you pay, what is behind the paywall, and how much app you get.",
     asOf: "September 2026",
-    lastModified: lastModified("2026-10-03"),
+    lastModified: lastModified("2026-12-04"),
     rows: [
       { label: "Where your voice is processed", koegaki: koegakiCommon.where, other: "On your device with local models, or in the cloud with the cloud models it also offers." },
       { label: "On-device models", koegaki: "Included. An English model (Parakeet) and a multilingual model (Whisper), both local, at no extra cost.", other: "Some local models are free; the Parakeet models need the paid Pro tier." },
@@ -107,7 +107,7 @@ export const COMPARISONS: Comparison[] = [
     lede:
       "Wispr Flow is cloud dictation with AI editing. Koegaki is local dictation with nothing in between. That one difference decides most of the others.",
     asOf: "September 2026",
-    lastModified: lastModified("2026-10-08"),
+    lastModified: lastModified("2026-12-04"),
     rows: [
       { label: "Where your voice is processed", koegaki: koegakiCommon.where, other: "On Wispr's servers. Audio is uploaded for recognition." },
       { label: "Offline mode", koegaki: koegakiCommon.offline, other: "No offline transcription at any tier. On desktop, a recording that failed to send can be retried from History after you reconnect." },
@@ -149,7 +149,7 @@ export const COMPARISONS: Comparison[] = [
     lede:
       "Your Mac can already take dictation. Here is what changes when you use Koegaki instead, and when the built-in one is enough.",
     asOf: "September 2026",
-    lastModified: lastModified("2026-10-08"),
+    lastModified: lastModified("2026-12-02"),
     rows: [
       { label: "Where your voice is processed", koegaki: koegakiCommon.where, other: "On-device for general text in supported languages once the language is downloaded, as shown in Keyboard settings; dictation into search boxes and other languages go to Apple's servers." },
       { label: "How you trigger it", koegaki: koegakiCommon.trigger, other: "A key press toggles dictation on; it stays on until you stop it, or stops after 30 seconds of silence." },
@@ -190,7 +190,7 @@ export const COMPARISONS: Comparison[] = [
     lede:
       "Press Win+H and Windows will take dictation, as long as you are online. Koegaki does the same job on your own PC, with the network unplugged.",
     asOf: "September 2026",
-    lastModified: lastModified("2026-10-08"),
+    lastModified: lastModified("2026-12-04"),
     rows: [
       { label: "Where your voice is processed", koegaki: koegakiCommon.where, other: "On Microsoft's online speech service. An internet connection is required." },
       { label: "Works offline", koegaki: koegakiCommon.offline, other: "No." },

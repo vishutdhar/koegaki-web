@@ -6,7 +6,7 @@ const PILLARS = [
   {
     icon: IconShield,
     title: "Private by design",
-    body: "The speech model runs entirely on your own machine. No account, no cloud, no audio or text ever leaves your machine.",
+    body: "The speech model runs entirely on your own machine. No account, no cloud, and Koegaki never uploads your audio or text.",
   },
   {
     icon: IconBolt,

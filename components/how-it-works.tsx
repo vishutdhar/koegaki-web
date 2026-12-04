@@ -49,13 +49,16 @@ export function HowItWorks() {
               */}
               {i === 0 && (
                 <>
-                  <div className="os-mac mt-4 flex items-center gap-1.5">
-                    <KeyCap>🌐</KeyCap>
+                  <div className="os-mac mt-4 flex flex-wrap items-center gap-1.5">
+                    <KeyCap>Globe</KeyCap>
                     <span className="text-faint">or</span>
-                    <KeyCap>⌃</KeyCap>
-                    <KeyCap>⌥</KeyCap>
-                    <KeyCap>⌘</KeyCap>
-                    <KeyCap>D</KeyCap>
+                    {/* The chord is one group, so a narrow row wraps between the two shortcuts, never inside the chord. */}
+                    <span className="inline-flex shrink-0 items-center gap-1.5">
+                      <KeyCap>⌃</KeyCap>
+                      <KeyCap>⌥</KeyCap>
+                      <KeyCap>⌘</KeyCap>
+                      <KeyCap>D</KeyCap>
+                    </span>
                   </div>
                   {ifLinux(
                     <>

@@ -1,4 +1,4 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "node scripts/check-release-downloads.mjs && next build"
+  "buildCommand": "npm run build"
 }

@@ -5,21 +5,21 @@ import { Reveal } from "./reveal";
 export const FAQS = [
   {
     q: "Is my voice really private?",
-    a: "Yes. The speech model runs entirely on your own machine. No audio and no transcript is ever sent anywhere. There is no account and no server.",
+    a: "Yes. The speech model runs entirely on your own machine. Koegaki never uploads your audio or text. There is no account and no server.",
   },
   {
     q: "What do I need to run it?",
     a: ifLinux(
-      `Mac: ${SITE.requirements}, where the model uses the Neural Engine. Windows: ${SITE.windowsRequirements}. Linux: ${SITE.linuxRequirements}. One license covers all three.`,
-      `Mac: ${SITE.requirements}, where the model uses the Neural Engine. Windows: ${SITE.windowsRequirements}. One license covers both.`,
+      `Mac: ${SITE.requirements}; on Apple Silicon Macs the model runs on the Apple Neural Engine. Windows: ${SITE.windowsRequirements}. Linux: ${SITE.linuxRequirements}. One license covers all three.`,
+      `Mac: ${SITE.requirements}; on Apple Silicon Macs the model runs on the Apple Neural Engine. Windows: ${SITE.windowsRequirements}. One license covers both.`,
     ),
   },
   {
     q: "Does it need the internet?",
-    a: `Barely. Dictation itself never touches the network. The app goes online for the speech model download on first launch and the cleanup model download that follows it (on a Mac, only when the app runs natively on Apple Silicon), activating a license and a quiet daily license check, a check for a new app version, a daily check for newer models, and the download of an update or a model when you choose one. When an app update brings a new speech model, that model downloads once, in the background, while the current one keeps working. ${ifLinux(
+    a: `Barely. Speech recognition itself never touches the network. The app goes online for the speech model download on first launch and the cleanup model download that follows it (on a Mac, only when the app runs natively on Apple Silicon), activating or deactivating a license key and a quiet daily license check, a check for a new app version, a daily check for newer models, app updates, model updates, and any model you choose to download. After an app update, the app can download a new version of its speech model in the background, while the current one keeps working. ${ifLinux(
       "That background download waits while your computer is on a connection it treats as costly, such as an iPhone's Personal Hotspot on a Mac, a network you have set as metered in Windows, or one NetworkManager treats as metered on Linux.",
       "That background download waits while your computer is on a connection it treats as costly, such as an iPhone's Personal Hotspot on a Mac or a network you have set as metered in Windows.",
-    )} The cleanup model download waits the same way. On a Mac, neither download starts while the Mac is on battery below 20 percent, and each goes ahead once the Mac is plugged in. Being offline never locks you out, and no audio or text is ever involved.`,
+    )} The cleanup model download waits the same way. On a Mac, neither download starts while the Mac is on battery below 20 percent, and each goes ahead once the Mac is plugged in. Being offline never locks you out, and none of these requests carry dictated audio or transcripts.`,
   },
   {
     q: "Can I add my own words?",

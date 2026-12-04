@@ -21,8 +21,15 @@ export function Pricing() {
         <h2 className="max-w-2xl font-display text-3xl font-semibold leading-tight tracking-[-0.02em] sm:text-4xl">
           Buy it once. Keep it.
         </h2>
+        {/*
+          The space after {SITE.trialDays} is written as {" "}: the compiler
+          drops the leading space of a text that follows an expression or an
+          element when the text holds an entity such as &apos; and a line break
+          (a short text is enough: the line break before the closing tag
+          counts), and the page then showed "free for 30days".
+        */}
         <p className="mt-3 max-w-md text-muted">
-          No subscription. Try everything free for {SITE.trialDays} days, then it&apos;s a single
+          No subscription. Try everything free for {SITE.trialDays}{" "}days, then it&apos;s a single
           payment.
         </p>
       </Reveal>
