@@ -516,7 +516,9 @@ test("the Windows, Linux and home pages say in the sentence itself that Koegaki 
  * audio or text goes with either, so the site says speech recognition is local (round 13, item 4).
  */
 const promisesOfflineDictation = (text) =>
-  /\bdictation itself (?:never|makes no|needs no)\b|\bdictation runs entirely offline\b|\bdictation makes no network requests?\b/i.test(text);
+  /\bdictation itself (?:never|makes no|needs no)\b|\bdictation runs entirely offline\b|\bdictation makes no network requests?\b|\bdictation works with (?:no internet|the network cable unplugged)\b|\bdictation needs no (?:network|internet)\b/i.test(
+    text,
+  );
 
 test("no page promises that dictation never uses the network; the pages say speech recognition is local", () => {
   for (const path of ROUTES) {
@@ -530,11 +532,43 @@ test("no page promises that dictation never uses the network; the pages say spee
     "Yes, once it is set up. Dictation itself makes no network requests.",
     "Dictation itself needs no internet connection at all.",
     "Once the speech model has downloaded, dictation runs entirely offline.",
+    // The Windows, Linux and Mac transcription sections and the comparison row (round 14, item 2).
+    "The model downloads once on first launch, and from then on dictation works with no internet connection at all.",
+    "The model downloads once, on first launch, and after that dictation works with the network cable unplugged.",
+    "Yes. Once the speech model has downloaded, dictation needs no network.",
   ]) {
     assert.ok(promisesOfflineDictation(said), `the refusal passes "${said}"`);
   }
-  for (const fine of ["Speech recognition itself never touches the network.", "Speech recognition runs on your computer.", "Does dictation really work with no internet at all?"]) {
+  for (const fine of [
+    "Speech recognition itself never touches the network.",
+    "Speech recognition runs on your computer.",
+    "Does dictation really work with no internet at all?",
+    "The model downloads once on first launch, and from then on speech recognition works with no internet connection at all.",
+    "Yes. Once the speech model has downloaded, speech recognition needs no network.",
+  ]) {
     assert.ok(!promisesOfflineDictation(fine), `the refusal refuses "${fine}"`);
+  }
+});
+
+/**
+ * Where the Mac's speech model runs: on the Neural Engine of an Apple Silicon Mac. The app is universal and opens on
+ * an Intel Mac too, where the model runs on the processor (the Intel answer, MAC_INTEL_ANSWER), so the offline
+ * page's accuracy answer and the home page's requirements answer say which Macs (round 14, item 5).
+ */
+const NEURAL_ENGINE_SAID = [
+  ["/offline-dictation", "How accurate is offline recognition?", "On Apple Silicon Macs it runs on the Apple Neural Engine;"],
+  ["/", "What do I need to run it?", "on Apple Silicon Macs the model runs on the Apple Neural Engine."],
+];
+
+test("the offline and home answers say the speech model runs on the Neural Engine of an Apple Silicon Mac, not of every Mac", () => {
+  for (const [path, question, said] of NEURAL_ENGINE_SAID) {
+    const runs = listingRuns(html(path), question);
+    assert.ok(runs.some(({ part }) => part === "body"), `${path} has no "${question}"`);
+    for (const { part, texts } of runs) {
+      const run = texts.join(" ");
+      assert.ok(run.includes(said), `${path} "${question}" (${part}) does not say: "${said}"`);
+      assert.doesNotMatch(run, /\bOn Mac it runs on the Apple Neural Engine\b|\bwhere the model uses the Neural Engine\b/, `${path} "${question}" (${part}) says every Mac uses the Neural Engine`);
+    }
   }
 });
 
@@ -1693,10 +1727,22 @@ const HOSTS_TO_ALLOW = ["koegaki-models.vishutdhar.workers.dev", "github.com", "
  */
 const CORPORATE_FACTS = [
   "Speech recognition runs on your computer.",
-  "Koegaki reaches our licensing provider, Lemon Squeezy, at api.lemonsqueezy.com to activate a licence key, to check a stored key at launch and every 24 hours, and to deactivate it.",
+  // The hosts are the website download's: the Mac App Store edition asks Apple for its price and purchase, gets its
+  // updates from the App Store and holds no Lemon Squeezy key, and the privacy page says what it sends (round 14,
+  // item 3).
+  "An installed copy of the website download contacts these hosts, and none of its requests carry audio or text.",
+  "It reaches our licensing provider, Lemon Squeezy, at api.lemonsqueezy.com to activate a licence key, to check a stored key at launch and every 24 hours, and to deactivate it.",
   PRIVACY_CLEANUP,
   "On a PC without Microsoft's WebView2 runtime, the Windows installer downloads it from Microsoft.",
+  "The privacy page describes the Mac App Store edition.",
 ];
+/**
+ * How each list of what goes online names app updates and model downloads. The Mac downloads an app update by
+ * itself (Sparkle's SUAutomaticallyUpdate, on in the offered 1.13.11), and Windows and Linux download one when the
+ * person asks or when two unexpected exits within the hour start a repair (koegaki-win self_heal.rs A2), so no list
+ * says an app update waits to be chosen; a model the person picks downloads then (round 14, item 1).
+ */
+const UPDATES_LISTED = "app updates, model updates, and any model you choose to download";
 /**
  * Whether `text` names `host` whole: not as part of a longer host name, so koegaki.com is not found inside
  * www.koegaki.com and github.com is not found inside another name ending in it (round 12, items 1 and 6).
@@ -1760,6 +1806,8 @@ test("every list of what goes online names the cleanup model download that follo
       // platform's updater) and, once a day, for newer models.
       assert.match(run, /\bcheck (?:with koegaki\.com )?for (?:a )?new app versions?\b/, `${where} lists what goes online without the check for a new app version`);
       assert.match(run, /\bdaily check for (?:new app versions and )?newer models\b/, `${where} lists what goes online without the daily check for newer models`);
+      assert.ok(run.includes(UPDATES_LISTED), `${where} does not list "${UPDATES_LISTED}"`);
+      assert.doesNotMatch(run, /\b(?:an )?(?:app )?updates? (?:or a model )?when you choose\b/i, `${where} says an app update waits to be chosen`);
       const at = sentences.indexOf(CLEANUP_WAIT);
       assert.ok(at > 0 && WAIT_CLAIMS.includes(sentences[at - 1]), `${where} does not say, right after the wait, that the cleanup model download waits the same way`);
     }
@@ -5913,7 +5961,7 @@ test("the Mac page's Install with Homebrew section shows the command, wrapping a
  * restart downloads the deb and asks for the password once to install it
  * (Koegaki spec 2026-10-13-linux-updater rules 1 and 4), so the password answer
  * names installing an update and the list of what goes online names the check
- * and the download.
+ * and the app updates (the words every list uses, UPDATES_LISTED).
  */
 function linuxUpdateAnswerProblems(served, faqs) {
   if (!served) return [];
@@ -5924,7 +5972,7 @@ function linuxUpdateAnswerProblems(served, faqs) {
     problems.push("a Linux feed is served, and the password answer does not name installing an update");
   }
   const network = answer("Does it need an internet connection?");
-  for (const said of ["a check for a new app version", "the download of an update"]) {
+  for (const said of ["a check for a new app version", "app updates"]) {
     if (!network.includes(said)) problems.push(`a Linux feed is served, and the network answer does not name "${said}"`);
   }
   return problems;
