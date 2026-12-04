@@ -4874,34 +4874,114 @@ const BREW_SECTION = [
   { text: "The command installs the website download, not the Mac App Store edition. If the Mac App Store edition is on your Mac, do not also install the cask." },
 ];
 
+/** Elements that never hold content, so the tree below opens none for them. */
+const VOID_TAGS = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"]);
+
 /**
- * The blocks under the h2 whose text is `heading` in `doc`, up to the next heading of any level: each paragraph's
- * text, and each command block's command with whether it wraps at spaces (an inline white-space of pre-wrap: a
- * utility class would add a rule to the stylesheet and move every page off the gate off pin). Null when no h2 has
- * that text, so a heading written as a paragraph is no section.
+ * The element tree of an HTML fragment as React prerenders it: each element with its tag, attributes, children and
+ * parent, and each text node, entities decoded. Comments (React's separators between pieces of text), scripts and
+ * styles are left out, so the text nodes join the way a browser shows them.
  */
-function sectionBlocks(doc, heading) {
-  const h2s = [...doc.matchAll(/<h2\b[^>]*>([\s\S]*?)<\/h2>/g)];
-  const found = h2s.find((m) => decodeEntities(m[1].replace(/<[^>]+>/g, "")).trim() === heading);
-  if (!found) return null;
-  const rest = doc.slice(found.index + found[0].length);
-  const next = rest.search(/<h[1-6]\b/);
-  const body = next < 0 ? rest : rest.slice(0, next);
-  return [...body.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>|<pre\b([^>]*)>\s*<code\b[^>]*>([\s\S]*?)<\/code>\s*<\/pre>/g)].map((m) =>
-    m[1] !== undefined
-      ? { text: decodeEntities(m[1].replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim() }
-      : { command: decodeEntities(m[3].replace(/<!-- -->/g, "")), wraps: /\bstyle="[^"]*white-space:pre-wrap/.test(m[2]) },
-  );
+function elementTree(fragment) {
+  const root = { tag: "#root", attrs: {}, children: [], parent: null };
+  let open = root;
+  const tokens = /<!--[\s\S]*?-->|<(script|style)\b[\s\S]*?<\/\1\s*>|<\/([a-zA-Z][\w-]*)\s*>|<([a-zA-Z][\w-]*)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>|[^<]+/g;
+  for (const [token, skipped, closing, tag, attrText, selfClosing] of fragment.matchAll(tokens)) {
+    if (token.startsWith("<!--") || skipped) continue;
+    if (closing) {
+      // An end tag closes its own element and any left open inside it; a stray one closes nothing.
+      let node = open;
+      while (node !== root && node.tag !== closing.toLowerCase()) node = node.parent;
+      if (node !== root) open = node.parent;
+    } else if (tag) {
+      const attrs = Object.fromEntries([...attrText.matchAll(/([^\s=/]+)(?:="([^"]*)")?/g)].map(([, name, value]) => [name, decodeEntities(value ?? "")]));
+      const element = { tag: tag.toLowerCase(), attrs, children: [], parent: open };
+      open.children.push(element);
+      if (!selfClosing && !VOID_TAGS.has(element.tag)) open = element;
+    } else {
+      open.children.push({ text: decodeEntities(token), parent: open });
+    }
+  }
+  return root;
+}
+
+/** Every node under `node`, in document order. */
+function* nodesUnder(node) {
+  for (const child of node.children ?? []) {
+    yield child;
+    yield* nodesUnder(child);
+  }
+}
+
+/** The text of `node` exactly as its text nodes hold it, and as a browser shows it in running copy. */
+const exactText = (node) => [...nodesUnder(node)].filter((n) => "text" in n).map((n) => n.text).join("");
+const shownText = (node) => exactText(node).replace(/\s+/g, " ").trim();
+
+/**
+ * The classes that hide an element on a Mac in the page `doc`, read from the rules the page itself carries, its
+ * linked stylesheets and its inline styles: every rule that sets display:none on a class with no data-os stamp
+ * required, which is what a Mac has (the pre-paint script stamps none). Today that is os-win (app/globals.css) and,
+ * with a Linux release, os-linux and os-pc (app/layout.tsx). Read, not listed: a class name written in this file
+ * would itself add a rule to the stylesheet, which Tailwind builds from this file too.
+ */
+function classesHiddenOnMac(doc) {
+  const css = [
+    ...[...doc.matchAll(/href="(\/_next\/static\/[^"]+\.css)"/g)].map((m) => readFileSync(new URL(m[1].slice("/_next/".length), BUILD_ROOT), "utf8")),
+    ...[...doc.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)].map((m) => m[1]),
+  ].join("\n");
+  const hiding = new Set();
+  for (const [, selectors, body] of css.matchAll(/([^{}]*)\{([^{}]*)\}/g)) {
+    if (!/(?:^|;)\s*display:\s*none\b/.test(body)) continue;
+    for (const selector of selectors.split(",")) {
+      const applies = selector.replace(/:not\([^)]*\)/g, "");
+      if (applies.includes("[data-os")) continue;
+      const name = applies.trim().match(/\.((?:\\.|[\w-])+)$/)?.[1];
+      if (name) hiding.add(name.replace(/\\(.)/g, "$1"));
+    }
+  }
+  return [...hiding].sort();
 }
 
 /**
- * What on the page `doc` names the brew executable: a command block, the page's text, or its JSON-LD. The install
- * command is copy for a Mac visitor, so it is never structured data on any page (`mac` false or true), and pages
- * other than the Mac page name no brew command at all, the tap's uninstall command included (round 1, item 6).
- * "Homebrew" is not the executable.
+ * The section of `doc`'s main element whose h2 reads `heading`: how many such h2s there are, and for exactly one,
+ * the content wrapper paired with it (the element right after the h2, components/subpage/prose.tsx) read block by
+ * block, each paragraph's shown text and each command block's exact command with whether it wraps at spaces (an
+ * inline white-space of pre-wrap: a utility class would add a rule to the stylesheet and move every page off the
+ * gate off pin), and every class of `hiddenOnMac` on the h2, its wrapper, anything inside either or anything around
+ * them, which would hide the section on a Mac (round 2 of its review, items 1 to 3). Every word in this file is a
+ * Tailwind candidate, so a comment that names a utility (the display value that keeps only an element's children,
+ * say) adds its rule to the stylesheet too.
+ */
+function pageSection(doc, heading, hiddenOnMac) {
+  const main = elementTree(doc.match(/<main\b[\s\S]*?<\/main>/)?.[0] ?? "");
+  const headings = [...nodesUnder(main)].filter((n) => n.tag === "h2" && shownText(n) === heading);
+  if (headings.length !== 1) return { count: headings.length };
+  const [h2] = headings;
+  const siblings = h2.parent.children.filter((n) => n.tag);
+  const wrapper = siblings[siblings.indexOf(h2) + 1];
+  const blocks = (wrapper?.children ?? [])
+    .filter((n) => n.tag)
+    .map((block) =>
+      block.tag === "pre"
+        ? { command: exactText(block), wraps: /(?:^|;)\s*white-space:\s*pre-wrap\b/.test(block.attrs.style ?? "") }
+        : { text: shownText(block) },
+    );
+  const around = [];
+  for (let node = h2.parent; node; node = node.parent) around.push(node);
+  const shown = [...around, h2, ...nodesUnder(h2), ...(wrapper ? [wrapper, ...nodesUnder(wrapper)] : [])];
+  const hiddenBy = shown.flatMap((n) => (n.attrs?.class ?? "").split(/\s+/).filter((name) => hiddenOnMac.includes(name)));
+  return { count: 1, blocks, hiddenBy };
+}
+
+/**
+ * What on the page `doc` gives a brew command: a command block, the page's text, or its JSON-LD. A command is brew,
+ * a space and a subcommand word, so Homebrew's site, brew.sh, is no command, and "Homebrew" is not the executable
+ * (round 2, item 4). The install command is copy for a Mac visitor, so it is never structured data on any page (`mac`
+ * false or true), and pages other than the Mac page give no brew command at all, the tap's uninstall command
+ * included (round 1, item 6).
  */
 function homebrewProblems(doc, mac) {
-  const brew = /(?<![\w-])brew\b/i;
+  const brew = /(?<![\w.-])brew\s+[a-z][\w-]*/i;
   const problems = [];
   if (brew.test(JSON.stringify(jsonLd(doc)))) problems.push("JSON-LD names brew");
   if (mac) return problems;
@@ -4913,21 +4993,46 @@ function homebrewProblems(doc, mac) {
 }
 
 test("the Mac page's Install with Homebrew section shows the command, wrapping at spaces, with its guidance, and no other page names brew", () => {
-  assert.deepEqual(sectionBlocks(html("/mac"), "Install with Homebrew"), BREW_SECTION, "the Mac page's Install with Homebrew section");
+  const mac = html("/mac");
+  const hiddenOnMac = classesHiddenOnMac(mac);
+  for (const name of LINUX_ON ? ["os-linux", "os-pc", "os-win"] : ["os-win"]) {
+    assert.ok(hiddenOnMac.includes(name), `the Mac page's rules do not read as hiding ${name} on a Mac`);
+  }
+  assert.ok(!hiddenOnMac.includes("os-mac"), "the Mac page's rules read as hiding os-mac on a Mac");
+  const brewSection = (doc) => pageSection(doc, "Install with Homebrew", hiddenOnMac);
+  const want = { count: 1, blocks: BREW_SECTION, hiddenBy: [] };
+  assert.deepEqual(brewSection(mac), want, "the Mac page's Install with Homebrew section");
   for (const path of ROUTES) assert.deepEqual(homebrewProblems(html(path), path === "/mac"), [], `${path} names brew`);
-  // The section is read under its own h2, so another command under another heading leaves it as it is (round 1,
-  // item 5), and a heading written as a paragraph is no section (item 4).
-  const section = `<h2 class="x">Install with Homebrew</h2><div><p>If you use Homebrew, this command installs Koegaki:</p><pre class="y" style="white-space:pre-wrap"><code>${BREW_INSTALL}</code></pre><p>Homebrew adds the Freedom Terminal tap if needed and trusts this one cask. Koegaki updates itself after that, so you do not need Homebrew for new versions.</p><p>The command installs the website download, not the Mac App Store edition. If the Mac App Store edition is on your Mac, do not also install the cask.</p></div>`;
-  const uninstall = `<h2>Remove it</h2><pre><code>brew uninstall --cask koegaki</code></pre>`;
-  assert.deepEqual(sectionBlocks(`<main>${section}${uninstall}</main>`, "Install with Homebrew"), BREW_SECTION);
-  assert.equal(sectionBlocks(`<main><p>Install with Homebrew</p><pre><code>${BREW_INSTALL}</code></pre></main>`, "Install with Homebrew"), null);
-  assert.notDeepEqual(sectionBlocks(`<main>${section.replace(' style="white-space:pre-wrap"', "")}</main>`, "Install with Homebrew"), BREW_SECTION);
-  // Other pages: the uninstall command in a paragraph or a command block, and the install command in JSON-LD alone.
+  // Its own cases. The section as the Mac page renders it, in its wrapper, beside the prose's other sections.
+  const section = `<div><h2 class="x">Install with Homebrew</h2><div class="mt-4"><p>If you use Homebrew, this command installs Koegaki:</p><pre class="y" style="white-space:pre-wrap"><code>${BREW_INSTALL}</code></pre><p>Homebrew adds the Freedom Terminal tap if needed and trusts this one cask. Koegaki updates itself after that, so you do not need Homebrew for new versions.</p><p>The command installs the website download, not the Mac App Store edition. If the Mac App Store edition is on your Mac, do not also install the cask.</p></div></div>`;
+  const prose = (...sections) => `<main><section><div class="max-w-2xl">${sections.join("")}</div></section><section><p>FAQ</p><h2>Questions</h2></section></main>`;
+  const other = `<div><h2>What you need</h2><div><p>A Mac.</p></div></div>`;
+  assert.deepEqual(brewSection(prose(other, section)), want, "the section last in the prose, before the FAQ's own paragraph");
+  // Another command under another heading leaves it as it is (round 1, item 5).
+  assert.deepEqual(brewSection(prose(section, `<div><h2>Remove it</h2><div><pre><code>brew uninstall --cask koegaki</code></pre></div></div>`)), want);
+  // Inline markup inside correct copy: a link before a period, a highlighted word in the command (round 2, item 3).
+  const marked = section
+    .replace("not the Mac App Store edition.", 'not the <a href="/privacy">Mac App Store edition</a>.')
+    .replace("brew install --cask", 'brew install <span class="k">--cask</span>');
+  assert.deepEqual(brewSection(prose(marked)), want, "inline markup inside correct copy");
+  // Hidden on a Mac, twice, written as a paragraph, or not wrapping: each refused (round 1, item 4; round 2, item 1).
+  assert.deepEqual(brewSection(prose(`<div class="os-win">${section}</div>`)).hiddenBy, ["os-win"]);
+  assert.deepEqual(brewSection(prose(section.replace('<h2 class="x">', '<h2 class="os-win x">'))).hiddenBy, ["os-win"]);
+  // The rules are read as a Mac meets them: a rule that needs a data-os stamp hides nothing there.
+  const styled = (rules) => `<head><style>${rules}</style></head>`;
+  assert.deepEqual(classesHiddenOnMac(styled('html:not([data-os="linux"]) .os-linux{display:none}[data-os="linux"] .os-mac{display:none}')), ["os-linux"]);
+  assert.deepEqual(classesHiddenOnMac(styled("@media (width>=40rem){.sm\\:gone{display:none}}.shown{display:block}")), ["sm:gone"]);
+  assert.equal(brewSection(prose(section, section)).count, 2);
+  assert.equal(brewSection(`<main><p>Install with Homebrew</p><pre><code>${BREW_INSTALL}</code></pre></main>`).count, 0);
+  assert.notDeepEqual(brewSection(prose(section.replace(' style="white-space:pre-wrap"', ""))), want);
+  // Other pages: the install, uninstall and list commands are refused in a paragraph, a command block or JSON-LD;
+  // Homebrew's site named as a link label is no command.
   assert.equal(homebrewProblems("<main><p>Run brew uninstall --cask koegaki to remove it.</p></main>", false).length, 1);
   assert.equal(homebrewProblems("<main><pre><code>brew list</code></pre></main>", false).length, 2);
   const ld = `<script type="application/ld+json">${JSON.stringify({ text: BREW_INSTALL })}</script><main><p>Homebrew is not named as a command.</p></main>`;
   assert.deepEqual(homebrewProblems(ld, false), ["JSON-LD names brew"]);
   assert.deepEqual(homebrewProblems(ld, true), ["JSON-LD names brew"]);
+  assert.deepEqual(homebrewProblems('<main><p>Homebrew comes from <a href="https://brew.sh">brew.sh</a>.</p></main>', false), []);
 });
 
 /**
