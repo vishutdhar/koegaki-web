@@ -4852,6 +4852,30 @@ test("the Linux page tells a visitor how to install, check, repair, update and r
 });
 
 /**
+ * The Homebrew command that installs the website download of Koegaki for Mac
+ * from the Freedom Terminal tap (github.com/freedom-terminal/homebrew-tap,
+ * Casks/koegaki.rb). Installing a cask by its full name adds the tap and
+ * trusts that one cask; the cask installs the disk image the Mac download
+ * serves and leaves updates to the app (auto_updates true). It is a Mac
+ * command, so only the Mac page shows it.
+ */
+const BREW_INSTALL = "brew install --cask freedom-terminal/tap/koegaki";
+
+test("the Mac page shows the Homebrew install command as a command block, and no other page shows a Homebrew command", () => {
+  const doc = html("/mac");
+  const commands = [...doc.matchAll(/<pre\b[^>]*>\s*<code\b[^>]*>([\s\S]*?)<\/code>\s*<\/pre>/g)].map((m) =>
+    decodeEntities(m[1].replace(/<!-- -->/g, "")),
+  );
+  assert.deepEqual(commands, [BREW_INSTALL], "the Mac page's command blocks");
+  const text = decodeEntities(mainText(doc));
+  assert.ok(text.includes("Install with Homebrew"), "the Mac page has no Install with Homebrew section");
+  assert.ok(text.includes(BREW_INSTALL), "the Mac page does not show the Homebrew command");
+  for (const path of ROUTES.filter((p) => p !== "/mac")) {
+    assert.doesNotMatch(decodeEntities(pageText(html(path))), /\bbrew\s+(?:install|tap|trust)\b/, `${path} shows a Homebrew command`);
+  }
+});
+
+/**
  * What is wrong with the Linux page's answers about the password and the
  * network while a Linux feed is served (`served`), given the page's `faqs`.
  * With a feed the app checks koegaki.com for a new version, and Install and

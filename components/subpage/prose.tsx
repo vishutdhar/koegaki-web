@@ -4,8 +4,9 @@ export type ProseSection = {
   heading: string;
   /**
    * One paragraph per entry. Plain strings only; the copy is data, not markup.
-   * An entry that is a command a visitor types (the Linux page's install line)
-   * is `{ command }`, shown as a command rather than as prose.
+   * An entry that is a command a visitor types (the Linux page's install line,
+   * the Mac page's Homebrew line) is `{ command }`, shown as a command rather
+   * than as prose.
    */
   paragraphs: (string | { command: string })[];
 };
