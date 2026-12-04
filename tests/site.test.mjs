@@ -4992,6 +4992,28 @@ function homebrewProblems(doc, mac) {
   return problems;
 }
 
+/**
+ * What is wrong with the brew commands the README `readme` gives: it names the install command exactly, in
+ * backticks, and no other brew command, by the same rule as the pages (brew, a space and a subcommand word), so the
+ * command it gives maintainers cannot drift from the Mac page's (round 3 of the review, its one item).
+ */
+function readmeBrewProblems(readme) {
+  const problems = [];
+  if (!readme.includes(`\`${BREW_INSTALL}\``)) problems.push(`the README does not give \`${BREW_INSTALL}\``);
+  const commands = readme.match(/(?<![\w.-])brew\s+[a-z][\w-]*/gi) ?? [];
+  if (commands.length !== 1) problems.push(`the README gives ${commands.length} brew commands: ${commands.join(", ")}`);
+  return problems;
+}
+
+test("the README gives the Mac page's Homebrew install command, word for word, and no other brew command", () => {
+  const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
+  assert.deepEqual(readmeBrewProblems(readme), []);
+  // A changed cask name, and a second brew command beside the install command, are each refused.
+  const renamed = readme.replace(BREW_INSTALL, "brew install --cask freedom-terminal/tap/koegaki-app");
+  assert.deepEqual(readmeBrewProblems(renamed), [`the README does not give \`${BREW_INSTALL}\``]);
+  assert.deepEqual(readmeBrewProblems(`${readme}\nTo remove it: \`brew uninstall --cask koegaki\`.\n`).length, 1);
+});
+
 test("the Mac page's Install with Homebrew section shows the command, wrapping at spaces, with its guidance, and no other page names brew", () => {
   const mac = html("/mac");
   const hiddenOnMac = classesHiddenOnMac(mac);
