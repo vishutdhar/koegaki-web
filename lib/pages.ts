@@ -191,12 +191,37 @@ function linuxPage(release: LinuxRelease): LandingPage {
   };
 }
 
+/**
+ * The Mac page's Homebrew install line. The cask is Casks/koegaki.rb in the
+ * Freedom Terminal tap (github.com/freedom-terminal/homebrew-tap). Installing
+ * it by its full name adds the tap if it is not there yet (a Mac that
+ * installed Gamendori from it has it) and trusts that one cask (Homebrew 7,
+ * the tap's README). Its url is the disk image the Mac download serves from the
+ * koegaki-releases GitHub release, and it says auto_updates true, because the
+ * website download updates itself through Sparkle. The cask follows the
+ * appcast through a bump pull request that a person merges, so it can trail a
+ * new release until that merge; the section therefore calls it the website download
+ * and does not claim it is this page's disk image at every moment. The Mac App
+ * Store edition is a separate app with its own bundle id, so the section asks
+ * a visitor who has it not to add the cask, and claims nothing about what
+ * Homebrew does when both are present.
+ */
+const MAC_HOMEBREW: ProseSection = {
+  heading: "Install with Homebrew",
+  paragraphs: [
+    "If you use Homebrew, this command installs Koegaki:",
+    { command: "brew install --cask freedom-terminal/tap/koegaki" },
+    "Homebrew adds the Freedom Terminal tap if needed and trusts this one cask. Koegaki updates itself after that, so you do not need Homebrew for new versions.",
+    "The command installs the website download, not the Mac App Store edition. If the Mac App Store edition is on your Mac, do not also install the cask.",
+  ],
+};
+
 export const LANDING_PAGES: LandingPage[] = [
   {
     path: "/mac",
     linkLabel: "Dictation for Mac",
     operatingSystem: "macOS 14.0 or later",
-    lastModified: lastModified("2026-10-19"),
+    lastModified: lastModified("2026-12-04"),
     name: "Koegaki for Mac",
     title: "Dictation app for Mac that runs on-device",
     description: `Private dictation for macOS. Hold a key, speak, and the text lands in almost any app. The model runs on your Mac, so your voice never leaves it. ${price} one-time.`,
@@ -232,6 +257,7 @@ export const LANDING_PAGES: LandingPage[] = [
           "An Apple Silicon Mac (M1 or later) running macOS 14 or later. Koegaki uses the microphone you already have; a headset or the built-in mic both work. There is nothing else to install.",
         ],
       },
+      MAC_HOMEBREW,
       {
         heading: ifLinux("One purchase, every platform", "One purchase, both platforms"),
         paragraphs: [

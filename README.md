@@ -12,6 +12,9 @@ Vercel. Pushes to `main` auto-deploy to production via the Git integration.
   page (never a dead link).
 - The download button serves the notarized `Koegaki-<version>.dmg` from
   `NEXT_PUBLIC_DOWNLOAD_URL`.
+- `brew install --cask freedom-terminal/tap/koegaki` installs the website download at the release
+  the Freedom Terminal tap's cask names; the cask follows `public/appcast.xml` through a bump pull
+  request that a person merges.
 - All site constants (price, trial length, URLs, support email) live in `lib/site.ts`
   (exported as `SITE`); the env vars override the checkout/download URLs per environment.
 
