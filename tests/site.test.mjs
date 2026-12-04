@@ -4974,21 +4974,25 @@ function pageSection(doc, heading, hiddenOnMac) {
 }
 
 /**
- * What on the page `doc` gives a brew command: a command block, the page's text, or its JSON-LD. A command is brew,
- * a space and a subcommand word, so Homebrew's site, brew.sh, is no command, and "Homebrew" is not the executable
- * (round 2, item 4). The install command is copy for a Mac visitor, so it is never structured data on any page (`mac`
- * false or true), and pages other than the Mac page give no brew command at all, the tap's uninstall command
- * included (round 1, item 6).
+ * Every brew command in `text`, the one rule for the pages and the README: brew, whitespace, then an argument, a
+ * subcommand word or an option such as --version. Homebrew's site, brew.sh, is no command, and "Homebrew" is not
+ * the executable (round 2, item 4; round 5, item 2).
+ */
+const brewCommands = (text) => text.match(/(?<![\w.-])brew\s+-{0,2}[a-z][\w-]*/gi) ?? [];
+
+/**
+ * What on the page `doc` gives a brew command (brewCommands): a command block, the page's text, or its JSON-LD. The
+ * install command is copy for a Mac visitor, so it is never structured data on any page (`mac` false or true), and
+ * pages other than the Mac page give no brew command at all, the tap's uninstall command included (round 1, item 6).
  */
 function homebrewProblems(doc, mac) {
-  const brew = /(?<![\w.-])brew\s+[a-z][\w-]*/i;
   const problems = [];
-  if (brew.test(JSON.stringify(jsonLd(doc)))) problems.push("JSON-LD names brew");
+  if (brewCommands(JSON.stringify(jsonLd(doc))).length) problems.push("JSON-LD names brew");
   if (mac) return problems;
   for (const m of doc.matchAll(/<code\b[^>]*>([\s\S]*?)<\/code>/g)) {
-    if (brew.test(decodeEntities(m[1].replace(/<!-- -->/g, "")))) problems.push(`a command block names brew: ${m[1]}`);
+    if (brewCommands(decodeEntities(m[1].replace(/<!-- -->/g, ""))).length) problems.push(`a command block names brew: ${m[1]}`);
   }
-  if (brew.test(decodeEntities(pageText(doc)))) problems.push("the page's text names brew");
+  if (brewCommands(decodeEntities(pageText(doc))).length) problems.push("the page's text names brew");
   return problems;
 }
 
@@ -5000,23 +5004,30 @@ function homebrewProblems(doc, mac) {
 const README_BREW_BULLET = `- \`${BREW_INSTALL}\` installs the website download at the release the Freedom Terminal tap's cask names; the cask follows \`public/appcast.xml\` through a bump pull request that a person merges.`;
 
 /**
- * What is wrong with the README `readme` about Homebrew: one of its list items, with its wrapped lines joined and
- * its whitespace made single spaces, is README_BREW_BULLET, and it gives no other brew command, by the same rule as
- * the pages (brew, a space and a subcommand word), so neither the command nor what it says the command installs can
- * drift (rounds 3 and 4 of the review).
+ * The list items of the Markdown `markdown` as it renders them: an item starts at a list marker, and runs on through
+ * every following line, indented or not (a lazy continuation), up to the next blank line, list marker or heading.
+ * Each comes back with its lines joined and its whitespace made single spaces (round 5, item 1).
+ */
+function markdownListItems(markdown) {
+  const items = [];
+  let item = null;
+  for (const line of markdown.split("\n")) {
+    if (/^\s*(?:[-*+]|\d+[.)])\s/.test(line)) items.push((item = [line]));
+    else if (item && line.trim() !== "" && !/^\s{0,3}#{1,6}(?:\s|$)/.test(line)) item.push(line);
+    else item = null;
+  }
+  return items.map((lines) => lines.join(" ").replace(/\s+/g, " ").trim());
+}
+
+/**
+ * What is wrong with the README `readme` about Homebrew: one of its list items is README_BREW_BULLET, and it gives
+ * no brew command but that one (brewCommands, the pages' rule), so neither the command nor what it says the
+ * command installs can drift (rounds 3 to 5 of the review).
  */
 function readmeBrewProblems(readme) {
   const problems = [];
-  const entries = [];
-  let entry = null;
-  for (const line of readme.split("\n")) {
-    if (line.startsWith("- ")) entries.push((entry = [line]));
-    else if (entry && /^\s+\S/.test(line)) entry.push(line);
-    else entry = null;
-  }
-  const said = entries.map((lines) => lines.join(" ").replace(/\s+/g, " ").trim());
-  if (!said.includes(README_BREW_BULLET)) problems.push(`the README's Homebrew bullet is not, word for word: ${README_BREW_BULLET}`);
-  const commands = readme.match(/(?<![\w.-])brew\s+[a-z][\w-]*/gi) ?? [];
+  if (!markdownListItems(readme).includes(README_BREW_BULLET)) problems.push(`the README's Homebrew bullet is not, word for word: ${README_BREW_BULLET}`);
+  const commands = brewCommands(readme);
   if (commands.length !== 1) problems.push(`the README gives ${commands.length} brew commands: ${commands.join(", ")}`);
   return problems;
 }
@@ -5032,6 +5043,17 @@ test("the README's Homebrew bullet says word for word what the command installs,
   assert.notEqual(reworded, readme, "the release qualification case changed nothing");
   assert.deepEqual(readmeBrewProblems(reworded), notWordForWord);
   assert.deepEqual(readmeBrewProblems(`${readme}\nTo remove it: \`brew uninstall --cask koegaki\`.\n`).length, 1);
+  // An unindented line right after the bullet is part of it, as Markdown renders it (round 5, item 1).
+  const lazy = readme.replace("that a person merges.\n", "that a person merges.\nThis always installs the newest website release.\n");
+  assert.notEqual(lazy, readme, "the lazy continuation case changed nothing");
+  assert.deepEqual(readmeBrewProblems(lazy), notWordForWord);
+  // A second bullet with brew and an option is a second command; brew.sh and Homebrew are none (round 5, item 2).
+  const option = readme.replace("that a person merges.\n", "that a person merges.\n- `brew --version` prints the Homebrew version.\n");
+  assert.notEqual(option, readme, "the option case changed nothing");
+  assert.deepEqual(readmeBrewProblems(option), ["the README gives 2 brew commands: brew install, brew --version"]);
+  assert.deepEqual(readmeBrewProblems(`${readme}\nHomebrew comes from brew.sh.\n`), []);
+  // Where an item ends: a blank line, a list marker or a heading.
+  assert.deepEqual(markdownListItems("- one\ntwo\n\nthree\n- four\n  five\n## six\nseven\n* eight\n1. nine"), ["- one two", "- four five", "* eight", "1. nine"]);
 });
 
 test("the Mac page's Install with Homebrew section shows the command, wrapping at spaces, with its guidance, and no other page names brew", () => {
@@ -5075,6 +5097,8 @@ test("the Mac page's Install with Homebrew section shows the command, wrapping a
   assert.deepEqual(homebrewProblems(ld, false), ["JSON-LD names brew"]);
   assert.deepEqual(homebrewProblems(ld, true), ["JSON-LD names brew"]);
   assert.deepEqual(homebrewProblems('<main><p>Homebrew comes from <a href="https://brew.sh">brew.sh</a>.</p></main>', false), []);
+  // brew with an option is a command too, here in a paragraph as the Linux page would hold it (round 5, item 2).
+  assert.deepEqual(homebrewProblems("<main><h2>Install it</h2><p>Check Homebrew with brew --version first.</p></main>", false), ["the page's text names brew"]);
 });
 
 /**
