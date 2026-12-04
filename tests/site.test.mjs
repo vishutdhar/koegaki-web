@@ -714,6 +714,11 @@ test("the first launch check reads every Mac download button, its record's disk 
   for (const raw of ['{"1.13.14": "asks", "1.13.14": "downloads"}', '{"1.13.14": "downloads", "1.13.14": "asks"}', '{"1.13.14": "asks", "1.13\\u002e14": "asks"}']) {
     assert.throws(() => readFirstLaunchFacts(raw, "facts.json"), /^Error: facts\.json names 1\.13\.14 more than once/, raw);
   }
+  // A repeat with another version between its two lines (round 18).
+  assert.throws(
+    () => readFirstLaunchFacts('{"1.13.11": "downloads", "1.13.13": "downloads", "1.13.11": "asks"}', "facts.json"),
+    /^Error: facts\.json names 1\.13\.11 more than once/,
+  );
   assert.deepEqual(readFirstLaunchFacts('{"1.13.11": "1.13.13", "1.13.13": "downloads", "note": {"1.13.11": "x"}}', "facts.json"), {
     "1.13.11": "1.13.13",
     "1.13.13": "downloads",
@@ -756,6 +761,15 @@ test("check-first-launch-record, run after next build in the production build, p
       assert.equal(twice.status, 1, `"${first}" then "${last}": ${twice.stdout}`);
       assert.match(twice.stderr, /facts\.json names 1\.13\.14 more than once/, `"${first}" then "${last}": ${twice.stderr}`);
     }
+    // A repeat with another version between its two lines, beside a line for the offered 1.13.14 that matches the
+    // copy, so the repeat alone fails the run (round 18).
+    writeFileSync(
+      join(dir, "facts.json"),
+      `{\n  "1.13.11": "downloads",\n  "1.13.13": "downloads",\n  "1.13.11": "asks",\n  "1.13.14": "${SITE_COPY_FIRST_LAUNCH}"\n}\n`,
+    );
+    const apart = spawnSync(process.execPath, [script, join(dir, "build"), join(dir, "releases"), join(dir, "facts.json")], { encoding: "utf8" });
+    assert.equal(apart.status, 1, apart.stdout);
+    assert.match(apart.stderr, /facts\.json names 1\.13\.11 more than once/, apart.stderr);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
