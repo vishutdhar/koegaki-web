@@ -126,6 +126,44 @@ export function firstLaunchRecordProblems(home, readRecord, facts, copy = SITE_C
 }
 
 /**
+ * The facts of the raw text `text` of the facts file `name`. A JSON reader
+ * keeps only the last of two lines for one version, so a repeat would pass or
+ * fail by the order of its lines; the top level keys are read from the text
+ * itself (string by string, escapes included, nested objects skipped) and a
+ * version named twice is refused, named in the error.
+ */
+export function readFirstLaunchFacts(text, name = FACTS_FILE) {
+  const facts = JSON.parse(text);
+  if (facts === null || typeof facts !== "object" || Array.isArray(facts)) throw new Error(`${name} is not an object of Mac versions`);
+  const seen = new Set();
+  let depth = 0;
+  let keyNext = false;
+  for (let at = 0; at < text.length; at++) {
+    const char = text[at];
+    if (char === '"') {
+      let end = at + 1;
+      while (text[end] !== '"') end += text[end] === "\\" ? 2 : 1;
+      if (depth === 1 && keyNext) {
+        const key = JSON.parse(text.slice(at, end + 1));
+        if (seen.has(key)) throw new Error(`${name} names ${key} more than once: keep one line for ${key}`);
+        seen.add(key);
+        keyNext = false;
+      }
+      at = end;
+    } else if (char === "{" || char === "[") {
+      // A string that opens an object or follows a comma is a key; only those at the top level are counted.
+      depth += 1;
+      keyNext = true;
+    } else if (char === "}" || char === "]") {
+      depth -= 1;
+    } else if (char === ",") {
+      keyNext = true;
+    }
+  }
+  return facts;
+}
+
+/**
  * The check of the build in `buildDir` (a `next build` output, .next by
  * default) against the records in `releasesDir` and the facts in `factsFile`:
  * a line to print when it passes, or an Error saying what to do.
@@ -139,7 +177,7 @@ export function checkFirstLaunchRecord(buildDir, releasesDir, factsFile, copy = 
     return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : undefined;
   };
   const home = readFileSync(homeFile, "utf8");
-  const problems = firstLaunchRecordProblems(home, readRecord, JSON.parse(readFileSync(factsFile, "utf8")), copy);
+  const problems = firstLaunchRecordProblems(home, readRecord, readFirstLaunchFacts(readFileSync(factsFile, "utf8"), factsFile), copy);
   if (problems.length) throw new Error(problems.join("\n  "));
   const [{ version }] = macDownloadButtons(home);
   return `the Mac download the site offers, ${version}, ${DOES[copy]}, as the site's copy says`;

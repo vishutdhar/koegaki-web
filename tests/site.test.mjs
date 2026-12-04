@@ -68,6 +68,7 @@ import {
   firstLaunchRecordProblems,
   macDownloadButtons,
   placeToRewrite,
+  readFirstLaunchFacts,
 } from "../scripts/check-first-launch-record.mjs";
 import { ASSET_NAME, GITHUB_DOWNLOAD, githubAssetUrl } from "../scripts/release-assets.mjs";
 import { ARCHIVE_DOWNLOAD, ARCHIVE_REDIRECT_STATUS, ARCHIVE_TAG, WINDOWS_ARCHIVE, archiveAssetUrl, archiveEntry } from "../scripts/windows-archive.mjs";
@@ -705,8 +706,25 @@ test("the first launch check reads every Mac download button, its record's disk 
   assert.doesNotMatch(rewrite, /On first launch|downloads once|unless this copy|first launch sentences/, "the failure quotes the copy");
   assert.match(rewrite, /set SITE_COPY_FIRST_LAUNCH to "asks"/);
   // The real fact file holds a line for every Mac release whose download the site could offer, each one of the two values.
-  const realFacts = JSON.parse(readFileSync(new URL(`../${FACTS_FILE}`, import.meta.url), "utf8"));
+  // Read as the check reads it, so a version named twice fails here too.
+  const realFacts = readFirstLaunchFacts(readFileSync(new URL(`../${FACTS_FILE}`, import.meta.url), "utf8"), FACTS_FILE);
   assert.ok(Object.values(realFacts).every((fact) => FIRST_LAUNCH_VALUES.includes(fact)), `${FACTS_FILE} holds a value other than "downloads" or "asks"`);
+  // The reader finds the top level keys in the raw text: both orders of a repeat, a key written with an escape, and
+  // never a value that looks like a version or a key inside a nested object (round 17).
+  for (const raw of ['{"1.13.14": "asks", "1.13.14": "downloads"}', '{"1.13.14": "downloads", "1.13.14": "asks"}', '{"1.13.14": "asks", "1.13\\u002e14": "asks"}']) {
+    assert.throws(() => readFirstLaunchFacts(raw, "facts.json"), /^Error: facts\.json names 1\.13\.14 more than once/, raw);
+  }
+  assert.deepEqual(readFirstLaunchFacts('{"1.13.11": "1.13.13", "1.13.13": "downloads", "note": {"1.13.11": "x"}}', "facts.json"), {
+    "1.13.11": "1.13.13",
+    "1.13.13": "downloads",
+    note: { "1.13.11": "x" },
+  });
+  // A value holding escaped quotes that spell a repeat is one string, not a second key.
+  assert.deepEqual(readFirstLaunchFacts('{"1.13.14": "x\\", \\"1.13.14\\": \\"y", "1.13.13": "downloads"}', "facts.json"), {
+    "1.13.14": 'x", "1.13.14": "y',
+    "1.13.13": "downloads",
+  });
+  assert.throws(() => readFirstLaunchFacts('["1.13.14", "1.13.14"]', "facts.json"), /facts\.json is not an object/);
 });
 
 test("check-first-launch-record, run after next build in the production build, passes this build and fails a frozen build whose offered Mac does the opposite of what the copy says", () => {
@@ -730,6 +748,14 @@ test("check-first-launch-record, run after next build in the production build, p
     assert.equal(failed.status, 1, failed.stdout);
     assert.ok(failed.stderr.startsWith(`check-first-launch-record: the Mac download the site offers, 1.13.14, ${said[opposite]}`), failed.stderr);
     assert.match(failed.stderr, /app\/privacy\/page\.tsx/);
+    // A version named twice is refused whichever value comes last, with the version named: a JSON reader keeps only
+    // the last line, so one order would pass and the other fail (round 17).
+    for (const [first, last] of [["asks", "downloads"], ["downloads", "asks"]]) {
+      writeFileSync(join(dir, "facts.json"), `{\n  "1.13.14": "${first}",\n  "1.13.14": "${last}"\n}\n`);
+      const twice = spawnSync(process.execPath, [script, join(dir, "build"), join(dir, "releases"), join(dir, "facts.json")], { encoding: "utf8" });
+      assert.equal(twice.status, 1, `"${first}" then "${last}": ${twice.stdout}`);
+      assert.match(twice.stderr, /facts\.json names 1\.13\.14 more than once/, `"${first}" then "${last}": ${twice.stderr}`);
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
