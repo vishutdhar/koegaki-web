@@ -4993,24 +4993,44 @@ function homebrewProblems(doc, mac) {
 }
 
 /**
- * What is wrong with the brew commands the README `readme` gives: it names the install command exactly, in
- * backticks, and no other brew command, by the same rule as the pages (brew, a space and a subcommand word), so the
- * command it gives maintainers cannot drift from the Mac page's (round 3 of the review, its one item).
+ * The README's Homebrew bullet, word for word: the Mac page's install command and what it installs. The cask
+ * follows the appcast through a bump pull request that a person merges, so the command installs the release the
+ * cask names, which can trail the site's download until that merge (round 4 of the review, its one item).
+ */
+const README_BREW_BULLET = `- \`${BREW_INSTALL}\` installs the website download at the release the Freedom Terminal tap's cask names; the cask follows \`public/appcast.xml\` through a bump pull request that a person merges.`;
+
+/**
+ * What is wrong with the README `readme` about Homebrew: one of its list items, with its wrapped lines joined and
+ * its whitespace made single spaces, is README_BREW_BULLET, and it gives no other brew command, by the same rule as
+ * the pages (brew, a space and a subcommand word), so neither the command nor what it says the command installs can
+ * drift (rounds 3 and 4 of the review).
  */
 function readmeBrewProblems(readme) {
   const problems = [];
-  if (!readme.includes(`\`${BREW_INSTALL}\``)) problems.push(`the README does not give \`${BREW_INSTALL}\``);
+  const entries = [];
+  let entry = null;
+  for (const line of readme.split("\n")) {
+    if (line.startsWith("- ")) entries.push((entry = [line]));
+    else if (entry && /^\s+\S/.test(line)) entry.push(line);
+    else entry = null;
+  }
+  const said = entries.map((lines) => lines.join(" ").replace(/\s+/g, " ").trim());
+  if (!said.includes(README_BREW_BULLET)) problems.push(`the README's Homebrew bullet is not, word for word: ${README_BREW_BULLET}`);
   const commands = readme.match(/(?<![\w.-])brew\s+[a-z][\w-]*/gi) ?? [];
   if (commands.length !== 1) problems.push(`the README gives ${commands.length} brew commands: ${commands.join(", ")}`);
   return problems;
 }
 
-test("the README gives the Mac page's Homebrew install command, word for word, and no other brew command", () => {
+test("the README's Homebrew bullet says word for word what the command installs, and the README gives no other brew command", () => {
   const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
   assert.deepEqual(readmeBrewProblems(readme), []);
-  // A changed cask name, and a second brew command beside the install command, are each refused.
+  const notWordForWord = [`the README's Homebrew bullet is not, word for word: ${README_BREW_BULLET}`];
+  // A changed cask name, a reworded release qualification, and a second brew command are each refused.
   const renamed = readme.replace(BREW_INSTALL, "brew install --cask freedom-terminal/tap/koegaki-app");
-  assert.deepEqual(readmeBrewProblems(renamed), [`the README does not give \`${BREW_INSTALL}\``]);
+  assert.deepEqual(readmeBrewProblems(renamed), notWordForWord);
+  const reworded = readme.replace(/installs the website download at the release\s+the Freedom Terminal tap's cask names/, "always installs the latest website release");
+  assert.notEqual(reworded, readme, "the release qualification case changed nothing");
+  assert.deepEqual(readmeBrewProblems(reworded), notWordForWord);
   assert.deepEqual(readmeBrewProblems(`${readme}\nTo remove it: \`brew uninstall --cask koegaki\`.\n`).length, 1);
 });
 
