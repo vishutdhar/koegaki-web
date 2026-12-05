@@ -1,0 +1,12 @@
+{
+  "version": "1.13.14",
+  "channel": "canary",
+  "artifacts": {
+    "dmg": {
+      "url": "https://github.com/vishutdhar/koegaki-releases/releases/download/v1.13.14/Koegaki-1.13.14.dmg",
+      "size": 33072973,
+      "sha256": "ecc1c8497aba069a5daa50eb92f96628fb776922cd69f0d3df40dd22e6275afc",
+      "blake2b512": "f5d376ffcaafecba5062c5ec0e220c01eae05bbf56907923775fc841da065559c11298d9e4a044b2b2d69dfe0c750f144eb9eab7c0fd92134b30d200fb14a57e"
+    }
+  }
+}
