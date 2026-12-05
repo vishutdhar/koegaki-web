@@ -1653,18 +1653,44 @@ function speechUpdateProblems(runs) {
   return problems;
 }
 
-test("a page that promises a one-time model download also says a new speech model can arrive after an app update, and no page promises that every update downloads one", () => {
-  // Each model downloads once, but an app update can bring a new speech model,
-  // so "downloads once" alone is not the whole truth.
+/**
+ * Every section and FAQ answer that says how a new speech model arrives, each held to its sentence on its own: a
+ * correct sentence elsewhere on the same page cannot stand in for one that is missing or reworded, such as a network
+ * answer that says "a software update" and promises the download (round 14, item 6). An answer is held in the page
+ * and in its FAQPage data, and the Linux page's two places only while it is built.
+ */
+const SPEECH_UPDATE_SAID = [
+  ["/", "Does it need the internet?", SPEECH_UPDATE, "answer"],
+  ["/mac", "The speech model runs on your Mac", SPEECH_UPDATE, "section"],
+  ["/mac", "Does it need an internet connection?", SPEECH_UPDATE, "answer"],
+  ["/windows", "Transcription happens on your PC", SPEECH_UPDATE, "section"],
+  ["/windows", "Does it work without internet?", SPEECH_UPDATE, "answer"],
+  ...(LINUX_ON
+    ? [
+        ["/linux", "Transcription happens on your computer", SPEECH_UPDATE, "section"],
+        ["/linux", "Does it need an internet connection?", SPEECH_UPDATE, "answer"],
+      ]
+    : []),
+  ["/offline-dictation", "Why most dictation stops working offline", SPEECH_UPDATE, "section"],
+  ["/offline-dictation", "What still uses the network", SPEECH_UPDATE, "section"],
+  ["/privacy", "When it uses the network", PRIVACY_SPEECH_UPDATE, "section"],
+];
+
+test("each section and FAQ answer that says how a new speech model arrives says it can after an app update, and no page promises that every update downloads one", () => {
+  for (const [path, heading, sentence, kind] of SPEECH_UPDATE_SAID) {
+    const runs = listingRuns(html(path), heading);
+    assert.deepEqual(runs.map(({ part }) => part), kind === "answer" ? ["body", "standalone"] : ["body"], `${path} "${heading}": the page and its FAQPage data`);
+    for (const { part, texts } of runs) {
+      assert.ok(texts.flatMap(sentencesOf).includes(sentence), `${path} "${heading}" (${part}) does not say: "${sentence}"`);
+    }
+  }
+  // No other section or answer says it unpinned: on each page, the runs that hold either sentence are the pinned ones.
   for (const path of ROUTES) {
-    const doc = html(path);
-    assert.deepEqual(speechUpdateProblems(runsOf(doc)), [], `${path} says something unreviewed about the speech model an app update brings`);
-    const text = doc.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
-    if (!/downloads? once|downloaded once|one-time model download/i.test(text)) continue;
-    assert.ok(
-      text.includes(path === "/privacy" ? PRIVACY_SPEECH_UPDATE : SPEECH_UPDATE),
-      `${path} says a model downloads once and stops there`,
-    );
+    const runs = runsOf(html(path));
+    assert.deepEqual(speechUpdateProblems(runs), [], `${path} says something unreviewed about the speech model an app update brings`);
+    const holding = runs.filter(({ texts }) => texts.flatMap(sentencesOf).some((s) => s === SPEECH_UPDATE || s === PRIVACY_SPEECH_UPDATE));
+    const pinned = SPEECH_UPDATE_SAID.filter(([at]) => at === path).flatMap(([, , , kind]) => (kind === "answer" ? ["body", "standalone"] : ["body"]));
+    assert.deepEqual(holding.map(({ part }) => part).sort(), pinned.sort(), `${path}: the runs that say how a new speech model arrives are not the pinned ones`);
   }
   // The earlier wording, and the reviewed sentence with its "can" taken out, are refused.
   const runs = (...texts) => [{ part: "body", texts }];
