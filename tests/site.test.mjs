@@ -648,7 +648,11 @@ const NEURAL_ENGINE_SAID = [
 test("the offline and home answers say the speech model runs on the Neural Engine of an Apple Silicon Mac, not of every Mac", () => {
   for (const [path, question, said] of NEURAL_ENGINE_SAID) {
     const runs = listingRuns(html(path), question);
-    assert.ok(runs.some(({ part }) => part === "body"), `${path} has no "${question}"`);
+    // Both, each named when it is missing: the answer the page shows, and its entry in the page's FAQPage data, which
+    // listingRuns leaves out when the entry is missing or empty (round 15, item 5).
+    for (const part of ["body", "standalone"]) {
+      assert.ok(runs.some((run) => run.part === part), `${path} "${question}": no ${part === "body" ? "visible answer" : "FAQPage entry"}`);
+    }
     for (const { part, texts } of runs) {
       const run = texts.join(" ");
       assert.ok(run.includes(said), `${path} "${question}" (${part}) does not say: "${said}"`);
