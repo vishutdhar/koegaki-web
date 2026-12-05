@@ -569,6 +569,31 @@ test("the Windows, Linux and home pages say in the sentence itself that Koegaki 
 });
 
 /**
+ * The Wispr Flow comparison's description, which a search result and a share preview show, in the variant this
+ * build renders: with a Linux release it says "your own computer", without one "your Mac or PC" (lib/compare.ts).
+ * Taking "never" out would say Koegaki uploads your voice, which no refusal reads, and the gate off pin holds only
+ * the variant without Linux, so each build holds its own variant word for word (round 14, item 7).
+ */
+const WISPR_FLOW_DESCRIPTION = LINUX_ON
+  ? "Wispr Flow recognises your speech on its servers. Koegaki does it on your own computer, never uploads your voice, works offline, and costs $30 once."
+  : "Wispr Flow recognises your speech on its servers. Koegaki does it on your Mac or PC, never uploads your voice, works offline, and costs $30 once.";
+
+test("the Wispr Flow comparison's description says word for word that Koegaki never uploads your voice, in the variant each build renders", () => {
+  const doc = html("/vs/wispr-flow");
+  for (const [key, value] of [
+    ["name", "description"],
+    ["property", "og:description"],
+    ["name", "twitter:description"],
+  ]) {
+    assert.equal(decodeEntities(one(doc, key, value, "content")), WISPR_FLOW_DESCRIPTION, `the Wispr Flow comparison's ${value}`);
+  }
+  // Every comparison description that speaks of uploading says never, so a new one cannot say the opposite unread.
+  for (const c of COMPARISONS) {
+    if (/\bupload/i.test(c.description)) assert.match(c.description, /\bnever uploads\b/, `the ${c.slug} comparison's description speaks of uploading without never`);
+  }
+});
+
+/**
  * Whether a text promises that dictation as a whole never uses the network. A dictation session can start a
  * download: on the Mac a session's own preparation joins the voice detector's repair download (KoegakiMacApp.swift,
  * vad.prepare), and on Windows and Linux a toggle session whose voice detection file fails its check fetches it
