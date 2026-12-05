@@ -164,20 +164,31 @@ export function readFirstLaunchFacts(text, name = FACTS_FILE) {
 }
 
 /**
+ * The reader of the release records in `releasesDir`: for a version, the
+ * parsed releases/<version>.json, or undefined when there is none. The checks
+ * after the build share it (scripts/check-built-downloads.mjs too).
+ */
+export const releaseRecordReader = (releasesDir) => (version) => {
+  const file = join(releasesDir, `${version}.json`);
+  return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : undefined;
+};
+
+/** The home page of the build in `buildDir` (a `next build` output), read for the checks that run after the build. */
+export function builtHomePage(buildDir) {
+  const homeFile = join(buildDir, "server", "app", "index.html");
+  if (!existsSync(homeFile)) throw new Error(`${homeFile} is missing: run this after next build, on its output`);
+  return readFileSync(homeFile, "utf8");
+}
+
+/**
  * The check of the build in `buildDir` (a `next build` output, .next by
  * default) against the records in `releasesDir` and the facts in `factsFile`:
  * a line to print when it passes, or an Error saying what to do.
  */
 export function checkFirstLaunchRecord(buildDir, releasesDir, factsFile, copy = SITE_COPY_FIRST_LAUNCH) {
-  const homeFile = join(buildDir, "server", "app", "index.html");
-  if (!existsSync(homeFile)) throw new Error(`${homeFile} is missing: run this after next build, on its output`);
+  const home = builtHomePage(buildDir);
   if (!existsSync(factsFile)) throw new Error(`${factsFile} is missing: it holds what each Mac version does on first launch`);
-  const readRecord = (version) => {
-    const file = join(releasesDir, `${version}.json`);
-    return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : undefined;
-  };
-  const home = readFileSync(homeFile, "utf8");
-  const problems = firstLaunchRecordProblems(home, readRecord, readFirstLaunchFacts(readFileSync(factsFile, "utf8"), factsFile), copy);
+  const problems = firstLaunchRecordProblems(home, releaseRecordReader(releasesDir), readFirstLaunchFacts(readFileSync(factsFile, "utf8"), factsFile), copy);
   if (problems.length) throw new Error(problems.join("\n  "));
   const [{ version }] = macDownloadButtons(home);
   return `the Mac download the site offers, ${version}, ${DOES[copy]}, as the site's copy says`;

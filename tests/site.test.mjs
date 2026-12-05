@@ -71,6 +71,8 @@ import {
   readFirstLaunchFacts,
 } from "../scripts/check-first-launch-record.mjs";
 import { ASSET_NAME, GITHUB_DOWNLOAD, githubAssetUrl } from "../scripts/release-assets.mjs";
+import { macChannelProblems, windowsLinkProblems } from "../scripts/check-built-downloads.mjs";
+import { verifiedWindowsInstallerUrl } from "../scripts/check-release-downloads.mjs";
 import { ARCHIVE_DOWNLOAD, ARCHIVE_REDIRECT_STATUS, ARCHIVE_TAG, WINDOWS_ARCHIVE, archiveAssetUrl, archiveEntry } from "../scripts/windows-archive.mjs";
 
 /** True in the run on the fixture build (see the top of this file). */
@@ -567,6 +569,31 @@ test("the Windows, Linux and home pages say in the sentence itself that Koegaki 
 });
 
 /**
+ * The Wispr Flow comparison's description, which a search result and a share preview show, in the variant this
+ * build renders: with a Linux release it says "your own computer", without one "your Mac or PC" (lib/compare.ts).
+ * Taking "never" out would say Koegaki uploads your voice, which no refusal reads, and the gate off pin holds only
+ * the variant without Linux, so each build holds its own variant word for word (round 14, item 7).
+ */
+const WISPR_FLOW_DESCRIPTION = LINUX_ON
+  ? "Wispr Flow recognises your speech on its servers. Koegaki does it on your own computer, never uploads your voice, works offline, and costs $30 once."
+  : "Wispr Flow recognises your speech on its servers. Koegaki does it on your Mac or PC, never uploads your voice, works offline, and costs $30 once.";
+
+test("the Wispr Flow comparison's description says word for word that Koegaki never uploads your voice, in the variant each build renders", () => {
+  const doc = html("/vs/wispr-flow");
+  for (const [key, value] of [
+    ["name", "description"],
+    ["property", "og:description"],
+    ["name", "twitter:description"],
+  ]) {
+    assert.equal(decodeEntities(one(doc, key, value, "content")), WISPR_FLOW_DESCRIPTION, `the Wispr Flow comparison's ${value}`);
+  }
+  // Every comparison description that speaks of uploading says never, so a new one cannot say the opposite unread.
+  for (const c of COMPARISONS) {
+    if (/\bupload/i.test(c.description)) assert.match(c.description, /\bnever uploads\b/, `the ${c.slug} comparison's description speaks of uploading without never`);
+  }
+});
+
+/**
  * Whether a text promises that dictation as a whole never uses the network. A dictation session can start a
  * download: on the Mac a session's own preparation joins the voice detector's repair download (KoegakiMacApp.swift,
  * vad.prepare), and on Windows and Linux a toggle session whose voice detection file fails its check fetches it
@@ -621,7 +648,11 @@ const NEURAL_ENGINE_SAID = [
 test("the offline and home answers say the speech model runs on the Neural Engine of an Apple Silicon Mac, not of every Mac", () => {
   for (const [path, question, said] of NEURAL_ENGINE_SAID) {
     const runs = listingRuns(html(path), question);
-    assert.ok(runs.some(({ part }) => part === "body"), `${path} has no "${question}"`);
+    // Both, each named when it is missing: the answer the page shows, and its entry in the page's FAQPage data, which
+    // listingRuns leaves out when the entry is missing or empty (round 15, item 5).
+    for (const part of ["body", "standalone"]) {
+      assert.ok(runs.some((run) => run.part === part), `${path} "${question}": no ${part === "body" ? "visible answer" : "FAQPage entry"}`);
+    }
     for (const { part, texts } of runs) {
       const run = texts.join(" ");
       assert.ok(run.includes(said), `${path} "${question}" (${part}) does not say: "${said}"`);
@@ -770,6 +801,74 @@ test("check-first-launch-record, run after next build in the production build, p
     const apart = spawnSync(process.execPath, [script, join(dir, "build"), join(dir, "releases"), join(dir, "facts.json")], { encoding: "utf8" });
     assert.equal(apart.status, 1, apart.stdout);
     assert.match(apart.stderr, /facts\.json names 1\.13\.11 more than once/, apart.stderr);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the hosted build fails when the Mac download it rendered names a release outside the public channel, as a hosting setting can", () => {
+  // scripts/check-built-downloads.mjs runs after next build in the production build. The site tests hold the Mac
+  // link to the appcast's public channel, but no deployment runs them, and NEXT_PUBLIC_DOWNLOAD_URL changes the
+  // rendered link with no commit. The real build passes.
+  const script = fileURLToPath(new URL("../scripts/check-built-downloads.mjs", import.meta.url));
+  const passed = spawnSync(process.execPath, [script, fileURLToPath(BUILD_ROOT)], { encoding: "utf8" });
+  assert.equal(passed.status, 0, passed.stderr);
+  assert.match(passed.stdout, /^check-built-downloads: the Mac download the site offers, \d+\.\d+\.\d+, is on the public channel/);
+  // The rule, on frozen pages against the real records: a release whose record names a channel is refused (the
+  // recorded canary 1.13.13), one every Mac takes passes, and a link with no record or no Mac link is named.
+  const page = (version) => `<main><a href="${githubAssetUrl(version, "dmg")}" class="group os-mac">Download</a></main>`;
+  assert.equal(releaseRecord("1.13.13")?.channel, "canary", "the case needs the recorded canary 1.13.13");
+  assert.deepEqual(macChannelProblems(page("1.13.11"), releaseRecord), []);
+  const canary = macChannelProblems(page("1.13.13"), releaseRecord);
+  assert.equal(canary.length, 1, canary.join("\n"));
+  assert.match(canary[0], /^the Mac download the site offers, 1\.13\.13, is in the "canary" channel \(releases\/1\.13\.13\.json\)/);
+  assert.match(macChannelProblems(page("1.13.99"), releaseRecord)[0] ?? "", /^releases\/1\.13\.99\.json is missing/);
+  assert.match(macChannelProblems("<main></main>", releaseRecord)[0] ?? "", /no Mac download button/);
+  // A build whose rendered Mac link is the canary, as an override renders it, fails as a script, with the reason.
+  const dir = mkdtempSync(join(tmpdir(), "koegaki-built-downloads-"));
+  try {
+    mkdirSync(join(dir, "server", "app"), { recursive: true });
+    writeFileSync(join(dir, "server", "app", "index.html"), page("1.13.13"));
+    const failed = spawnSync(process.execPath, [script, dir, fileURLToPath(RELEASES)], { encoding: "utf8" });
+    assert.equal(failed.status, 1, failed.stdout);
+    assert.match(failed.stderr, /^check-built-downloads: the Mac download the site offers, 1\.13\.13, is in the "canary" channel/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the hosted build fails when a Windows download link it rendered is not the verified installer, as a hosting setting can", () => {
+  // The release check before the build verifies the installer public/windows-updates.json offers; the Windows
+  // buttons render SITE.windowsDownloadUrl, which NEXT_PUBLIC_WINDOWS_DOWNLOAD_URL replaces with no commit. The
+  // check after the build holds every rendered Windows link, the buttons and the platform notes' links, to it.
+  const installer = verifiedWindowsInstallerUrl(fileURLToPath(new URL("../public/", import.meta.url)));
+  assert.equal(SITE.windowsDownloadUrl, installer, "the Windows link is not the verified installer");
+  const script = fileURLToPath(new URL("../scripts/check-built-downloads.mjs", import.meta.url));
+  const passed = spawnSync(process.execPath, [script, fileURLToPath(BUILD_ROOT)], { encoding: "utf8" });
+  assert.equal(passed.status, 0, passed.stderr);
+  assert.ok(passed.stdout.trim().endsWith(`every Windows download link is the verified installer ${installer}`), passed.stdout);
+  assert.deepEqual(windowsLinkProblems(html("/"), installer), []);
+  // The rule, on frozen pages: a button or a note's link elsewhere is named, and a page with no Windows button fails.
+  const other = "https://github.com/vishutdhar/koegaki-releases/releases/download/v1.14.1/Koegaki-1.14.1-setup.exe";
+  const windowsButton = (href) => `<a href="${href}" class="group os-win" target="_blank">Start</a>`;
+  const note = (href) => `<span class="os-mac">macOS 14+ · <a href="${href}" target="_blank">Download for Windows</a></span>`;
+  assert.deepEqual(windowsLinkProblems(`<main>${windowsButton(installer)}${note(installer)}</main>`, installer), []);
+  assert.deepEqual(windowsLinkProblems(`<main>${windowsButton(installer)}${windowsButton(other)}</main>`, installer).length, 1);
+  assert.match(
+    windowsLinkProblems(`<main>${windowsButton(other)}${windowsButton(other)}</main>`, installer).join("\n"),
+    /^the home page's Windows download links include https:\/\/github\.com\/.*v1\.14\.1\/Koegaki-1\.14\.1-setup\.exe \(2 of 2\), not the verified installer/,
+  );
+  assert.equal(windowsLinkProblems(`<main>${windowsButton(installer)}${note(other)}</main>`, installer).length, 1);
+  assert.match(windowsLinkProblems(`<main>${note(installer)}</main>`, installer)[0] ?? "", /no Windows download button/);
+  // A build whose Windows button renders another link, as an override renders it, fails as a script, with the reason.
+  const dir = mkdtempSync(join(tmpdir(), "koegaki-built-downloads-"));
+  try {
+    mkdirSync(join(dir, "server", "app"), { recursive: true });
+    const mac = `<a href="${githubAssetUrl("1.13.11", "dmg")}" class="group os-mac">Start</a>`;
+    writeFileSync(join(dir, "server", "app", "index.html"), `<main>${mac}${windowsButton(other)}</main>`);
+    const failed = spawnSync(process.execPath, [script, dir, fileURLToPath(RELEASES)], { encoding: "utf8" });
+    assert.equal(failed.status, 1, failed.stdout);
+    assert.match(failed.stderr, /^check-built-downloads: the home page's Windows download links include https:\/\/github\.com\/.*Koegaki-1\.14\.1-setup\.exe \(1 of 1\), not the verified installer/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -1583,18 +1682,44 @@ function speechUpdateProblems(runs) {
   return problems;
 }
 
-test("a page that promises a one-time model download also says a new speech model can arrive after an app update, and no page promises that every update downloads one", () => {
-  // Each model downloads once, but an app update can bring a new speech model,
-  // so "downloads once" alone is not the whole truth.
+/**
+ * Every section and FAQ answer that says how a new speech model arrives, each held to its sentence on its own: a
+ * correct sentence elsewhere on the same page cannot stand in for one that is missing or reworded, such as a network
+ * answer that says "a software update" and promises the download (round 14, item 6). An answer is held in the page
+ * and in its FAQPage data, and the Linux page's two places only while it is built.
+ */
+const SPEECH_UPDATE_SAID = [
+  ["/", "Does it need the internet?", SPEECH_UPDATE, "answer"],
+  ["/mac", "The speech model runs on your Mac", SPEECH_UPDATE, "section"],
+  ["/mac", "Does it need an internet connection?", SPEECH_UPDATE, "answer"],
+  ["/windows", "Transcription happens on your PC", SPEECH_UPDATE, "section"],
+  ["/windows", "Does it work without internet?", SPEECH_UPDATE, "answer"],
+  ...(LINUX_ON
+    ? [
+        ["/linux", "Transcription happens on your computer", SPEECH_UPDATE, "section"],
+        ["/linux", "Does it need an internet connection?", SPEECH_UPDATE, "answer"],
+      ]
+    : []),
+  ["/offline-dictation", "Why most dictation stops working offline", SPEECH_UPDATE, "section"],
+  ["/offline-dictation", "What still uses the network", SPEECH_UPDATE, "section"],
+  ["/privacy", "When it uses the network", PRIVACY_SPEECH_UPDATE, "section"],
+];
+
+test("each section and FAQ answer that says how a new speech model arrives says it can after an app update, and no page promises that every update downloads one", () => {
+  for (const [path, heading, sentence, kind] of SPEECH_UPDATE_SAID) {
+    const runs = listingRuns(html(path), heading);
+    assert.deepEqual(runs.map(({ part }) => part), kind === "answer" ? ["body", "standalone"] : ["body"], `${path} "${heading}": the page and its FAQPage data`);
+    for (const { part, texts } of runs) {
+      assert.ok(texts.flatMap(sentencesOf).includes(sentence), `${path} "${heading}" (${part}) does not say: "${sentence}"`);
+    }
+  }
+  // No other section or answer says it unpinned: on each page, the runs that hold either sentence are the pinned ones.
   for (const path of ROUTES) {
-    const doc = html(path);
-    assert.deepEqual(speechUpdateProblems(runsOf(doc)), [], `${path} says something unreviewed about the speech model an app update brings`);
-    const text = doc.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
-    if (!/downloads? once|downloaded once|one-time model download/i.test(text)) continue;
-    assert.ok(
-      text.includes(path === "/privacy" ? PRIVACY_SPEECH_UPDATE : SPEECH_UPDATE),
-      `${path} says a model downloads once and stops there`,
-    );
+    const runs = runsOf(html(path));
+    assert.deepEqual(speechUpdateProblems(runs), [], `${path} says something unreviewed about the speech model an app update brings`);
+    const holding = runs.filter(({ texts }) => texts.flatMap(sentencesOf).some((s) => s === SPEECH_UPDATE || s === PRIVACY_SPEECH_UPDATE));
+    const pinned = SPEECH_UPDATE_SAID.filter(([at]) => at === path).flatMap(([, , , kind]) => (kind === "answer" ? ["body", "standalone"] : ["body"]));
+    assert.deepEqual(holding.map(({ part }) => part).sort(), pinned.sort(), `${path}: the runs that say how a new speech model arrives are not the pinned ones`);
   }
   // The earlier wording, and the reviewed sentence with its "can" taken out, are refused.
   const runs = (...texts) => [{ part: "body", texts }];
