@@ -3574,6 +3574,7 @@ const MAC_BUILDS = new Map([
   ["1.13.11", 44],
   ["1.13.12", 46],
   ["1.13.13", 47],
+  ["1.13.14", 48],
 ]);
 
 /** Below zero, zero or above zero as version a is below, equal to or above b, part by part, a missing part counting as 0. */
