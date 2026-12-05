@@ -71,7 +71,8 @@ import {
   readFirstLaunchFacts,
 } from "../scripts/check-first-launch-record.mjs";
 import { ASSET_NAME, GITHUB_DOWNLOAD, githubAssetUrl } from "../scripts/release-assets.mjs";
-import { macChannelProblems } from "../scripts/check-built-downloads.mjs";
+import { macChannelProblems, windowsLinkProblems } from "../scripts/check-built-downloads.mjs";
+import { verifiedWindowsInstallerUrl } from "../scripts/check-release-downloads.mjs";
 import { ARCHIVE_DOWNLOAD, ARCHIVE_REDIRECT_STATUS, ARCHIVE_TAG, WINDOWS_ARCHIVE, archiveAssetUrl, archiveEntry } from "../scripts/windows-archive.mjs";
 
 /** True in the run on the fixture build (see the top of this file). */
@@ -802,6 +803,43 @@ test("the hosted build fails when the Mac download it rendered names a release o
     const failed = spawnSync(process.execPath, [script, dir, fileURLToPath(RELEASES)], { encoding: "utf8" });
     assert.equal(failed.status, 1, failed.stdout);
     assert.match(failed.stderr, /^check-built-downloads: the Mac download the site offers, 1\.13\.13, is in the "canary" channel/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the hosted build fails when a Windows download link it rendered is not the verified installer, as a hosting setting can", () => {
+  // The release check before the build verifies the installer public/windows-updates.json offers; the Windows
+  // buttons render SITE.windowsDownloadUrl, which NEXT_PUBLIC_WINDOWS_DOWNLOAD_URL replaces with no commit. The
+  // check after the build holds every rendered Windows link, the buttons and the platform notes' links, to it.
+  const installer = verifiedWindowsInstallerUrl(fileURLToPath(new URL("../public/", import.meta.url)));
+  assert.equal(SITE.windowsDownloadUrl, installer, "the Windows link is not the verified installer");
+  const script = fileURLToPath(new URL("../scripts/check-built-downloads.mjs", import.meta.url));
+  const passed = spawnSync(process.execPath, [script, fileURLToPath(BUILD_ROOT)], { encoding: "utf8" });
+  assert.equal(passed.status, 0, passed.stderr);
+  assert.ok(passed.stdout.trim().endsWith(`every Windows download link is the verified installer ${installer}`), passed.stdout);
+  assert.deepEqual(windowsLinkProblems(html("/"), installer), []);
+  // The rule, on frozen pages: a button or a note's link elsewhere is named, and a page with no Windows button fails.
+  const other = "https://github.com/vishutdhar/koegaki-releases/releases/download/v1.14.1/Koegaki-1.14.1-setup.exe";
+  const windowsButton = (href) => `<a href="${href}" class="group os-win" target="_blank">Start</a>`;
+  const note = (href) => `<span class="os-mac">macOS 14+ · <a href="${href}" target="_blank">Download for Windows</a></span>`;
+  assert.deepEqual(windowsLinkProblems(`<main>${windowsButton(installer)}${note(installer)}</main>`, installer), []);
+  assert.deepEqual(windowsLinkProblems(`<main>${windowsButton(installer)}${windowsButton(other)}</main>`, installer).length, 1);
+  assert.match(
+    windowsLinkProblems(`<main>${windowsButton(other)}${windowsButton(other)}</main>`, installer).join("\n"),
+    /^the home page's Windows download links include https:\/\/github\.com\/.*v1\.14\.1\/Koegaki-1\.14\.1-setup\.exe \(2 of 2\), not the verified installer/,
+  );
+  assert.equal(windowsLinkProblems(`<main>${windowsButton(installer)}${note(other)}</main>`, installer).length, 1);
+  assert.match(windowsLinkProblems(`<main>${note(installer)}</main>`, installer)[0] ?? "", /no Windows download button/);
+  // A build whose Windows button renders another link, as an override renders it, fails as a script, with the reason.
+  const dir = mkdtempSync(join(tmpdir(), "koegaki-built-downloads-"));
+  try {
+    mkdirSync(join(dir, "server", "app"), { recursive: true });
+    const mac = `<a href="${githubAssetUrl("1.13.11", "dmg")}" class="group os-mac">Start</a>`;
+    writeFileSync(join(dir, "server", "app", "index.html"), `<main>${mac}${windowsButton(other)}</main>`);
+    const failed = spawnSync(process.execPath, [script, dir, fileURLToPath(RELEASES)], { encoding: "utf8" });
+    assert.equal(failed.status, 1, failed.stdout);
+    assert.match(failed.stderr, /^check-built-downloads: the home page's Windows download links include https:\/\/github\.com\/.*Koegaki-1\.14\.1-setup\.exe \(1 of 1\), not the verified installer/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

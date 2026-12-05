@@ -110,6 +110,28 @@ function checkRecordedRelease(publicDir, version, name, target, archived) {
   return `the GitHub release record ${at}`;
 }
 
+/** The version public/windows-updates.json in `publicDir` offers, and its windows-x86_64 entry (url and signature). */
+function readWindowsManifest(publicDir) {
+  try {
+    const manifest = JSON.parse(readFileSync(join(publicDir, "windows-updates.json"), "utf8"));
+    return { version: manifest.version, target: manifest.platforms?.["windows-x86_64"] };
+  } catch (error) {
+    throw new Error(`cannot read public/windows-updates.json (${error.message}), so the installer it offers cannot be checked`);
+  }
+}
+
+/**
+ * The installer url public/windows-updates.json in `publicDir` offers, once
+ * checkReleaseDownloads has verified it: the GitHub release asset of a release
+ * recorded whole in releases/. Throws with the reason otherwise. The check
+ * after the build holds the rendered Windows links to it
+ * (scripts/check-built-downloads.mjs).
+ */
+export function verifiedWindowsInstallerUrl(publicDir, archived = ARCHIVED) {
+  checkReleaseDownloads(publicDir, archived);
+  return readWindowsManifest(publicDir).target.url;
+}
+
 /**
  * Check `publicDir`, the site's public folder: nothing at all is at
  * publicDir/downloads, not a file, a folder or a link; and the installer
@@ -124,15 +146,7 @@ export function checkReleaseDownloads(publicDir, archived = ARCHIVED) {
       "public/downloads exists, but nothing is served from there any more: koegaki.com/downloads/<name> redirects to the windows-archive release (next.config.ts), and every release from 1.9.1 is a GitHub release of its own; remove public/downloads",
     );
   }
-  let version;
-  let target;
-  try {
-    const manifest = JSON.parse(readFileSync(join(publicDir, "windows-updates.json"), "utf8"));
-    ({ version } = manifest);
-    target = manifest.platforms?.["windows-x86_64"];
-  } catch (error) {
-    throw new Error(`cannot read public/windows-updates.json (${error.message}), so the installer it offers cannot be checked`);
-  }
+  const { version, target } = readWindowsManifest(publicDir);
   if (typeof version !== "string" || !/^\d+\.\d+\.\d+$/.test(version)) {
     throw new Error(`public/windows-updates.json offers version ${JSON.stringify(version)}, which names no installer`);
   }
