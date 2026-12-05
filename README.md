@@ -32,7 +32,7 @@ Set in Vercel project settings; env changes need a redeploy to take effect.
 ```sh
 npm install
 npm run dev      # local dev server
-npm run build    # production build: the release check, next build, the first launch check (Vercel runs it via vercel.json)
+npm run build    # production build: the release check, next build, the first launch check, the download link check (Vercel runs it via vercel.json)
 ```
 
 This is a current Next.js major — check `node_modules/next/dist/docs/` before assuming

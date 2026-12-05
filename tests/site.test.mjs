@@ -71,6 +71,7 @@ import {
   readFirstLaunchFacts,
 } from "../scripts/check-first-launch-record.mjs";
 import { ASSET_NAME, GITHUB_DOWNLOAD, githubAssetUrl } from "../scripts/release-assets.mjs";
+import { macChannelProblems } from "../scripts/check-built-downloads.mjs";
 import { ARCHIVE_DOWNLOAD, ARCHIVE_REDIRECT_STATUS, ARCHIVE_TAG, WINDOWS_ARCHIVE, archiveAssetUrl, archiveEntry } from "../scripts/windows-archive.mjs";
 
 /** True in the run on the fixture build (see the top of this file). */
@@ -770,6 +771,37 @@ test("check-first-launch-record, run after next build in the production build, p
     const apart = spawnSync(process.execPath, [script, join(dir, "build"), join(dir, "releases"), join(dir, "facts.json")], { encoding: "utf8" });
     assert.equal(apart.status, 1, apart.stdout);
     assert.match(apart.stderr, /facts\.json names 1\.13\.11 more than once/, apart.stderr);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the hosted build fails when the Mac download it rendered names a release outside the public channel, as a hosting setting can", () => {
+  // scripts/check-built-downloads.mjs runs after next build in the production build. The site tests hold the Mac
+  // link to the appcast's public channel, but no deployment runs them, and NEXT_PUBLIC_DOWNLOAD_URL changes the
+  // rendered link with no commit. The real build passes.
+  const script = fileURLToPath(new URL("../scripts/check-built-downloads.mjs", import.meta.url));
+  const passed = spawnSync(process.execPath, [script, fileURLToPath(BUILD_ROOT)], { encoding: "utf8" });
+  assert.equal(passed.status, 0, passed.stderr);
+  assert.match(passed.stdout, /^check-built-downloads: the Mac download the site offers, \d+\.\d+\.\d+, is on the public channel/);
+  // The rule, on frozen pages against the real records: a release whose record names a channel is refused (the
+  // recorded canary 1.13.13), one every Mac takes passes, and a link with no record or no Mac link is named.
+  const page = (version) => `<main><a href="${githubAssetUrl(version, "dmg")}" class="group os-mac">Download</a></main>`;
+  assert.equal(releaseRecord("1.13.13")?.channel, "canary", "the case needs the recorded canary 1.13.13");
+  assert.deepEqual(macChannelProblems(page("1.13.11"), releaseRecord), []);
+  const canary = macChannelProblems(page("1.13.13"), releaseRecord);
+  assert.equal(canary.length, 1, canary.join("\n"));
+  assert.match(canary[0], /^the Mac download the site offers, 1\.13\.13, is in the "canary" channel \(releases\/1\.13\.13\.json\)/);
+  assert.match(macChannelProblems(page("1.13.99"), releaseRecord)[0] ?? "", /^releases\/1\.13\.99\.json is missing/);
+  assert.match(macChannelProblems("<main></main>", releaseRecord)[0] ?? "", /no Mac download button/);
+  // A build whose rendered Mac link is the canary, as an override renders it, fails as a script, with the reason.
+  const dir = mkdtempSync(join(tmpdir(), "koegaki-built-downloads-"));
+  try {
+    mkdirSync(join(dir, "server", "app"), { recursive: true });
+    writeFileSync(join(dir, "server", "app", "index.html"), page("1.13.13"));
+    const failed = spawnSync(process.execPath, [script, dir, fileURLToPath(RELEASES)], { encoding: "utf8" });
+    assert.equal(failed.status, 1, failed.stdout);
+    assert.match(failed.stderr, /^check-built-downloads: the Mac download the site offers, 1\.13\.13, is in the "canary" channel/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

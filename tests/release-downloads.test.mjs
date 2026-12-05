@@ -286,17 +286,18 @@ test("the repository passes the check: nothing under public/downloads, and the r
   assert.equal(checkReleaseDownloads(publicDir), `the GitHub release record releases/${version}.json checked, and public/downloads is absent`);
 });
 
-test("the production build is one script that checks the release downloads, builds and checks the first launch record, which Vercel and npm test both run, and vercel.json holds no redirect, rewrite or route", () => {
-  // The release check reads the repository, so it runs before next build; the first launch check reads what the
-  // build rendered, the home page's Mac download, so it runs after it (scripts/check-first-launch-record.mjs). The
-  // three are one command, the build script, so a production build cannot skip either check, and Vercel and npm
-  // test run that one command (round 9, item 6). Its spelling is held exactly: a step that only parsed a script, or
-  // ran in another order, would pass a looser rule.
+test("the production build is one script that checks the release downloads, builds, and checks the first launch record and the rendered download links, which Vercel and npm test both run, and vercel.json holds no redirect, rewrite or route", () => {
+  // The release check reads the repository, so it runs before next build; the first launch check and the download
+  // link check read what the build rendered, the home page's download links, so they run after it
+  // (scripts/check-first-launch-record.mjs, scripts/check-built-downloads.mjs). The four are one command, the build
+  // script, so a production build cannot skip a check, and Vercel and npm test run that one command (round 9, item
+  // 6). Its spelling is held exactly: a step that only parsed a script, or ran in another order, would pass a looser
+  // rule.
   const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
   assert.equal(
     pkg.scripts.build,
-    "node scripts/check-release-downloads.mjs && next build && node scripts/check-first-launch-record.mjs",
-    "package.json's build script is not the release check, next build and the first launch check, in that order",
+    "node scripts/check-release-downloads.mjs && next build && node scripts/check-first-launch-record.mjs && node scripts/check-built-downloads.mjs",
+    "package.json's build script is not the release check, next build, the first launch check and the download link check, in that order",
   );
   const vercel = JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url), "utf8"));
   assert.equal(vercel.buildCommand, "npm run build", "vercel.json does not run the build script");
