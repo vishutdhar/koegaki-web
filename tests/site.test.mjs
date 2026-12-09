@@ -740,6 +740,9 @@ test("the first launch check reads every Mac download button, its record's disk 
   // Read as the check reads it, so a version named twice fails here too.
   const realFacts = readFirstLaunchFacts(readFileSync(new URL(`../${FACTS_FILE}`, import.meta.url), "utf8"), FACTS_FILE);
   assert.ok(Object.values(realFacts).every((fact) => FIRST_LAUNCH_VALUES.includes(fact)), `${FACTS_FILE} holds a value other than "downloads" or "asks"`);
+  // The facts recorded so far. A line changed or lost by mistake fails here: a new release adds its line to the file
+  // and to this list, as it adds its build to MAC_BUILDS (1.13.15 round 2: no test held a recorded value).
+  assert.deepEqual(realFacts, { "1.13.11": "downloads", "1.13.13": "downloads", "1.13.14": "asks", "1.13.15": "asks" });
   // The reader finds the top level keys in the raw text: both orders of a repeat, a key written with an escape, and
   // never a value that looks like a version or a key inside a nested object (round 17).
   for (const raw of ['{"1.13.14": "asks", "1.13.14": "downloads"}', '{"1.13.14": "downloads", "1.13.14": "asks"}', '{"1.13.14": "asks", "1.13\\u002e14": "asks"}']) {
@@ -3575,6 +3578,7 @@ const MAC_BUILDS = new Map([
   ["1.13.12", 46],
   ["1.13.13", 47],
   ["1.13.14", 48],
+  ["1.13.15", 49],
 ]);
 
 /** Below zero, zero or above zero as version a is below, equal to or above b, part by part, a missing part counting as 0. */
@@ -3949,6 +3953,23 @@ test("the appcast offers a GitHub hosted disk image only at its release asset ur
   // link, once it moves to GitHub, is the same asset (liveAppcastProblems).
   const xml = readFileSync(new URL("../public/appcast.xml", import.meta.url), "utf8");
   assert.deepEqual(liveAppcastProblems(xml, SITE.downloadUrl, RELEASE_SOURCES), []);
+  // The newest release MAC_BUILDS lists is an item of the feed, with its build: a release whose item is lost is offered
+  // to no Mac, and the check above reads only the items that are there (1.13.15 audit, finding 1).
+  const [newest, newestBuild] = [...MAC_BUILDS].at(-1);
+  assert.ok(
+    appcastItems(xml).items.some((item) => item.version === newest && item.build === String(newestBuild)),
+    `the appcast has no item for ${newest} (${newestBuild}), the newest release MAC_BUILDS lists`,
+  );
+  // Every item states the macOS floor the Mac app is built for, 14.0, once: Sparkle offers an item only to a Mac whose
+  // macOS is at or above its floor, and an item with no floor to every Mac (1.13.15 audit, finding 2). A comment or an
+  // element inside the floor is read apart from its words, as for the version above: Sparkle reads a comment's words
+  // as part of the value, so 14.0 with a comment beside it is another floor.
+  const floors = childrenNamed(xmlTree(xml), "", "rss")
+    .flatMap((rss) => childrenNamed(rss, "", "channel"))
+    .flatMap((channel) => childrenNamed(channel, "", "item"))
+    .map((item) => sparkleChildren(item, "sparkle:minimumSystemVersion").map((floor) => (floor.children.length || floor.comments ? "markup" : floor.text)));
+  assert.ok(floors.length > 0, "the appcast holds no item");
+  assert.deepEqual(floors, floors.map(() => ["14.0"]), "an appcast item states a macOS floor other than plain 14.0, or none, or two");
 });
 
 test("MAC_BUILDS lists the Mac releases in order, their build numbers rising with their versions", () => {

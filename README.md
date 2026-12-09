@@ -51,8 +51,11 @@ conventions from older versions (see `AGENTS.md`).
 Every Mac release is first offered only in the Sparkle channel `canary`, which only Macs that opted in
 take (spec `docs/superpowers/specs/2026-10-25-mac-forward-rollback-and-canary.md` in the Koegaki repo).
 Its pull request here carries the appcast item with `<sparkle:channel>canary</sparkle:channel>`, the
-record `releases/<version>.json` with `"channel": "canary"`, and the `MAC_BUILDS` line, and leaves the
-Mac download link in `lib/site.ts` where it is. After about a day on the owner's Macs, the Koegaki
+record `releases/<version>.json` with `"channel": "canary"`, the `MAC_BUILDS` line, and the first launch
+fact in `release-facts/mac-first-launch.json` with the same line in the test's list of recorded facts, and
+leaves the Mac download link in `lib/site.ts` where it is. After the publish and before the merge, run the
+download test once (`RELEASE_FETCH=1`, as the top of `tests/site.test.mjs` says): it alone holds the item's
+signature and the record's digests to the published disk image. After about a day on the owner's Macs, the Koegaki
 repo's `Tools/promote-release.sh <version>` opens the pull request that gives it to everyone: the
 channel line leaves the item and the record, and the Mac link moves to it. The tests refuse an item and
 a record that disagree, a channel Sparkle cannot read, and a Mac link that names a canary release.
