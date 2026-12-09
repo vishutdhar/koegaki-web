@@ -740,6 +740,9 @@ test("the first launch check reads every Mac download button, its record's disk 
   // Read as the check reads it, so a version named twice fails here too.
   const realFacts = readFirstLaunchFacts(readFileSync(new URL(`../${FACTS_FILE}`, import.meta.url), "utf8"), FACTS_FILE);
   assert.ok(Object.values(realFacts).every((fact) => FIRST_LAUNCH_VALUES.includes(fact)), `${FACTS_FILE} holds a value other than "downloads" or "asks"`);
+  // The facts recorded so far. A line changed or lost by mistake fails here: a new release adds its line to the file
+  // and to this list, as it adds its build to MAC_BUILDS (1.13.15 round 2: no test held a recorded value).
+  assert.deepEqual(realFacts, { "1.13.11": "downloads", "1.13.13": "downloads", "1.13.14": "asks", "1.13.15": "asks" });
   // The reader finds the top level keys in the raw text: both orders of a repeat, a key written with an escape, and
   // never a value that looks like a version or a key inside a nested object (round 17).
   for (const raw of ['{"1.13.14": "asks", "1.13.14": "downloads"}', '{"1.13.14": "downloads", "1.13.14": "asks"}', '{"1.13.14": "asks", "1.13\\u002e14": "asks"}']) {
