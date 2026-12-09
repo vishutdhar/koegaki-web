@@ -3,6 +3,27 @@
     <channel>
         <title>KoegakiMac</title>
         <item>
+            <title>1.13.15</title>
+            <pubDate>Wed, 09 Dec 2026 05:35:20 -0500</pubDate>
+            <sparkle:channel>canary</sparkle:channel>
+            <sparkle:version>49</sparkle:version>
+            <sparkle:shortVersionString>1.13.15</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description><![CDATA[<h2>Koegaki 1.13.15</h2>
+<ul>
+    <li>This release is for the Mac. Windows stays on 1.15.5 and Linux on 1.15.5.</li>
+    <li>On the Mac, opening Koegaki now shows its window. When Koegaki starts at login, it stays in the menu bar, as before.</li>
+    <li>On the Mac, when you close Koegaki's window, the app you used before is in front again.</li>
+    <li>On the Mac, on a new Mac Koegaki now asks for the microphone only after you choose Microphone or press your shortcut. If you already use Koegaki, nothing changes for you.</li>
+    <li>On the Mac, during the free trial Home now shows the days left and the price.</li>
+    <li>On the Mac, Koegaki now shows the size and asks before it downloads its speech model on a new Mac. If you already use Koegaki, nothing changes for you.</li>
+    <li>On the Mac, Koegaki now keeps listening for a moment after you let go of the shortcut, so a word that ends as you let go is no longer cut short, even when it ends softly.</li>
+    <li>On the Mac, with Clean on, Koegaki now catches far more cases where the cleanup drops a word that matters, such as a closing "too", "also" or "please", and pastes your own words instead.</li>
+</ul>
+]]></description>
+            <enclosure url="https://github.com/vishutdhar/koegaki-releases/releases/download/v1.13.15/Koegaki-1.13.15.dmg" length="33269251" type="application/octet-stream" sparkle:edSignature="VChuo25oVf1Ng927LGgNaQaUKJBvGhBUJ9SkVXnIq+PD09PD0tMEy9w0mlEw7lWkOaTTC3RF/SxWHRaYmXJqBQ=="/>
+        </item>
+        <item>
             <title>1.13.14</title>
             <pubDate>Sat, 05 Dec 2026 11:58:45 -0500</pubDate>
             <sparkle:channel>canary</sparkle:channel>
